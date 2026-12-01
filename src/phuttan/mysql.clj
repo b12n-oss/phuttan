@@ -133,7 +133,9 @@
       out)))
 
 (defn- run-internal!
-  "Runs a statement of the driver's own, skipping the client read-only check."
+  "Runs a statement of the driver's own, skipping the client read-only check.
+  It leaves :fresh-begin alone, so it must never run the caller's SQL: only
+  execute-any runs that, and it clears the flag first."
   [h sql-text]
   (run!* h sql-text))
 
@@ -173,15 +175,28 @@
         set-session (str "SET SESSION TRANSACTION ISOLATION LEVEL " l)]
     (if (and in-tx? (get* h :fresh-begin))
       (do (run-internal! h "COMMIT")
-          (try (run-internal! h set-session)
-               (finally (run-internal! h "BEGIN"))))
+          ;; BEGIN runs even when SET fails, so the server matches the shim,
+          ;; which still thinks a transaction is open. SET's error is the one
+          ;; thrown when both fail.
+          (let [set-error (try (run-internal! h set-session) nil
+                               (catch Throwable e e))]
+            (try (run-internal! h "BEGIN")
+                 (catch Throwable e
+                   (throw (or set-error e))))
+            (when set-error (throw set-error))))
       (run-internal! h set-session))
     nil))
 
 (defn get-isolation
-  "The session's isolation level as a JDBC int, read from the server."
+  "The session's isolation level as a JDBC int, read from the server.
+  MariaDB before 11.1 has only the older @@tx_isolation, so an unknown
+  variable error (1193) falls back to that."
   [h]
-  (let [v (ffirst (:rows (run-internal! h "SELECT @@transaction_isolation")))]
+  (let [v (ffirst (:rows (try (run-internal! h "SELECT @@transaction_isolation")
+                              (catch Throwable e
+                                (if (= 1193 (:errno (ex-data e)))
+                                  (run-internal! h "SELECT @@tx_isolation")
+                                  (throw e))))))]
     (or ({"READ-UNCOMMITTED" 1 "READ-COMMITTED" 2 "REPEATABLE-READ" 4 "SERIALIZABLE" 8} v)
         (error/sql-error! (str "unknown transaction isolation level from the server: " v)
                           {:host (get* h :host)}))))

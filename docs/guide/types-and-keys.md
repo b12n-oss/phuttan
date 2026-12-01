@@ -76,7 +76,7 @@ A multi-row INSERT gives the first id only, and `insert-multi!` returns one key 
 
 ## Transaction isolation
 
-`with-transaction {:isolation ...}`, clojure.jdbc's `:isolation-level` and `setTransactionIsolation` send the level to the server as the session's level, and `getTransactionIsolation` reads `@@transaction_isolation` back. MySQL fixes a transaction's level when it begins, and the shim has already sent BEGIN by the time clojure.jdbc sets the level. So while nothing else has run in that transaction, phuttan commits it empty and begins it again at the new level. Once a statement has run, the work stays in the transaction and the level starts with the next one, as with Connector/J. Only JDBC's four levels (1, 2, 4 and 8) are accepted. A read-only connection accepts a level as well, and its session stays read-only.
+`with-transaction {:isolation ...}`, clojure.jdbc's `:isolation-level` and `setTransactionIsolation` send the level to the server as the session's level, and `getTransactionIsolation` reads `@@transaction_isolation` back, or `@@tx_isolation` on MariaDB before 11.1, which doesn't have the newer name. MySQL fixes a transaction's level when it begins, and the shim has already sent BEGIN by the time clojure.jdbc sets the level. So while nothing else has run in that transaction, phuttan commits it empty and begins it again at the new level. Once a statement has run, the work stays in the transaction and the level starts with the next one, as with Connector/J. Only JDBC's four levels (1, 2, 4 and 8) are accepted. A read-only connection accepts a level as well, and its session stays read-only.
 
 ## Known gaps
 
