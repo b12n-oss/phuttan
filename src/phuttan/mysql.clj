@@ -253,6 +253,17 @@
                       {:host (get* h :host)}))
   nil)
 
+(defn- verify-sql-mode!
+  "Under ANSI_QUOTES a \"...\" string is an identifier, so a backslash inside it
+  is no escape and the client check misreads where a string ends. A read-only
+  connection therefore refuses a session with that mode: closes h and throws."
+  [h mode]
+  (when (str/includes? (str/upper-case (str mode)) "ANSI_QUOTES")
+    (close h)
+    (error/sql-error! "read-only connections need a sql_mode without ANSI_QUOTES"
+                      {:host (get* h :host)}))
+  nil)
+
 (defn connect
   "Opens a connection from a URI string or a spec map. Answers a handle."
   [uri-or-spec]
@@ -281,6 +292,8 @@
           (run-internal! h "SET SESSION TRANSACTION READ ONLY")
           (verify-read-only!
            h (first (first (:rows (run-internal! h "SELECT @@session.transaction_read_only")))))
+          (verify-sql-mode!
+           h (first (first (:rows (run-internal! h "SELECT @@session.sql_mode")))))
           (catch Throwable e
             (close h)
             (throw e)))

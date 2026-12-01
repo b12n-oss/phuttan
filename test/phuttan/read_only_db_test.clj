@@ -80,3 +80,24 @@
         (try (is (nil? (#'m/verify-read-only! h 1)))
              (is (false? (#'m/get* h :closed)))
              (finally (m/close h)))))))
+
+(deftest read-only-connect-refuses-ansi-quotes
+  (doseq [s fx/servers]
+    (testing (name s)
+      (let [w (m/connect (fx/spec s))
+            orig (first (first (:rows (m/execute-any w "SELECT @@global.sql_mode" []))))]
+        (try
+          (m/execute-any w "SET GLOBAL sql_mode = ?" [(str orig (when (seq orig) ",") "ANSI_QUOTES")])
+          (let [e (try (m/connect (fx/spec s :read-only true)) nil
+                       (catch clojure.lang.ExceptionInfo e e))]
+            (is (some? e))
+            (is (= "read-only connections need a sql_mode without ANSI_QUOTES" (some-> e ex-message))))
+          ;; a writable connection still opens, since only read-only is at risk
+          (let [h (m/connect (fx/spec s))]
+            (m/close h))
+          (finally
+            (try (m/execute-any w "SET GLOBAL sql_mode = ?" [orig])
+                 (finally (m/close w)))))
+        (let [h (m/connect (fx/spec s :read-only true))]
+          (m/close h))))))
+

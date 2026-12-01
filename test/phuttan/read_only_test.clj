@@ -13,6 +13,15 @@
    "COMMIT" "COMMIT WORK AND NO CHAIN" "ROLLBACK" "ROLLBACK TO SAVEPOINT jdbc_sp_0" "ROLLBACK WORK TO s1"
    "SAVEPOINT jdbc_sp_0" "RELEASE SAVEPOINT jdbc_sp_0" "SELECT `delete` FROM t"])
 
+;; A known gap in the client check: under ANSI_QUOTES the "..." string is an
+;; identifier, so the \ is not an escape and the INTO OUTFILE behind it is real,
+;; but the check reads "\" INTO OUTFILE '/tmp/x' -- " as one string. It is guarded
+;; at connect instead: a read-only connect refuses a session whose sql_mode has
+;; ANSI_QUOTES (see read_only_db_test). Pinned here so a change to the scanner
+;; shows up as a decision rather than a surprise.
+(deftest ansi-quotes-statement-passes-the-client-check-by-design
+  (is (phuttan.read-only/allowed? "SELECT 1 AS \"\\\" INTO OUTFILE '/tmp/x' -- \"" true)))
+
 (def refused
   {"SET SESSION TRANSACTION READ WRITE" "SET"  "set autocommit=1" "SET"
    "INSERT INTO t VALUES (1)" "INSERT"  "update t set a=1" "UPDATE"  "DELETE FROM t" "DELETE"
