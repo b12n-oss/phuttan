@@ -129,6 +129,30 @@
                        (throw (ex-info "boom" {})))))
         (is (= 2 (count (jc/fetch c ["select * from pt_j"]))))))))
 
+(deftest clojure-jdbc-fetch-reads-every-type
+  ;; jdbc.core/fetch passes each value through ISQLResultSetReadColumn, which
+  ;; clojure.jdbc extends to Object only (burinc/jolt#71)
+  (doseq [s fx/servers]
+    (testing (name s)
+      (with-open [c (jc/connection (str "jdbc:" (uri s)))]
+        (let [row (first (jc/fetch c ["select cast('2026-12-01' as date) as d,
+                                              cast('2026-12-01 13:00:00.123456' as datetime(6)) as dt,
+                                              cast('13:00:00' as time) as t,
+                                              cast(1 as signed) as n, 1.50 as amount, 'x' as str,
+                                              cast(18446744073709551615 as unsigned) as big,
+                                              null as nothing"]))]
+          (is (= (java.time.LocalDate/of 2026 12 1) (:d row)))
+          (is (= (java.time.LocalDateTime/of 2026 12 1 13 0 0 123456000) (:dt row)))
+          (is (= (java.time.LocalTime/of 13 0) (:t row)))
+          (is (= 1 (:n row)))
+          (is (= 1.50M (:amount row)))
+          (is (= "x" (:str row)))
+          (is (= 18446744073709551615N (:big row)))
+          (is (contains? row :nothing))
+          (is (nil? (:nothing row))))
+        (is (= [["d"] [(java.time.LocalDate/of 2026 12 1)]]
+               (jc/fetch c ["select cast('2026-12-01' as date) as d"] {:as-rows? true :header? true})))))))
+
 (deftest driver-manager
   (doseq [s fx/servers]
     (testing (name s)

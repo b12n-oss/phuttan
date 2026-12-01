@@ -31,10 +31,14 @@
 - An UPDATE counts the rows it matched, as Connector/J does, rather than only
   the rows whose values changed. phuttan connects with libmariadb's
   `CLIENT_FOUND_ROWS` to get that.
+- clojure.jdbc's `jdbc.core/fetch` reads DATE, DATETIME and TIME columns.
+  `phuttan.jdbc` extends `ISQLResultSetReadColumn` to the three `java.time`
+  types phuttan returns, because jolt doesn't dispatch clojure.jdbc's `Object`
+  extension for them (burinc/jolt#71). next.jdbc wasn't affected.
 - `examples/users-store`, a next.jdbc and HoneySQL users store ported from the
   JVM, where it ran on HikariCP and Connector/J. `jolt example:users-store` runs
   its tests against MySQL 8 and MariaDB 11.
-- Tests: `jolt test` (39 tests, 328 assertions) and `jolt test:db` (40 tests, 352
+- Tests: `jolt test` (39 tests, 328 assertions) and `jolt test:db` (41 tests, 372
   assertions against MySQL 8 and MariaDB 11 in docker).
 - Licensed under EPL-2.0.
 - Project started: name, README.
