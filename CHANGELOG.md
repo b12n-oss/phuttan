@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The four type and mode defaults from 0.1.0 are settled and stay as they are
+  for 1.0: TINYINT(1) reads as a boolean, DATETIME and TIMESTAMP read as
+  `LocalDateTime`, a zero date comes back as a string, and a read-only
+  connection accepts transaction statements. The types guide gives the reasons.
+  A new test runs clojure.jdbc's nested `atomic` on a read-only connection,
+  which sends BEGIN, COMMIT and the savepoint statements.
+
 ## 0.1.1 (2026-12-02)
 
 - `:ssl-verify :full`, the default, now requires TLS and checks the server's

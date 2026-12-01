@@ -113,6 +113,29 @@
         (is (false? (.isReadOnly (jdbc.proto/connection c))) "flag off after non-SQL throw")
         (is (some? (jc/execute! c ["insert into pt_j (name) values ('after-throw')"])))))))
 
+;; clojure.jdbc sends BEGIN, COMMIT and the savepoint statements after the
+;; read-only flag is already on, so the allowlist has to pass every one of them.
+(deftest nested-transactions-on-a-read-only-connection
+  (doseq [s fx/servers]
+    (testing (name s)
+      (reset-table! s)
+      (with-open [c (jc/connection (str "jdbc:" (uri s) "?read-only=true"))]
+        (is (true? (.isReadOnly (jdbc.proto/connection c))))
+        (is (= [{:one 1}]
+               (jc/atomic c (jc/atomic c (jc/fetch c ["select 1 as one"]))))
+            "commit, with a SAVEPOINT and RELEASE SAVEPOINT inside")
+        (is (= [{:one 1}]
+               (jc/atomic c
+                          (try (jc/atomic c (throw (ex-info "inner" {})))
+                               (catch clojure.lang.ExceptionInfo _ nil))
+                          (jc/fetch c ["select 1 as one"])))
+            "a failed inner block rolls back to its savepoint, and the outer one goes on")
+        (is (thrown? clojure.lang.ExceptionInfo
+                     (jc/atomic c {:read-only true} (throw (ex-info "outer" {}))))
+            "an outer rollback")
+        (is (= [{:one 1}] (jc/fetch c ["select 1 as one"])) "still usable afterwards")
+        (is (thrown? java.sql.SQLException
+                     (jc/execute! c ["insert into pt_j (name) values ('x')"])))))))
 (deftest clojure-jdbc
   (doseq [s fx/servers]
     (testing (name s)

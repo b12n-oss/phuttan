@@ -26,9 +26,11 @@ SQL NULL is `nil`. A string column with the binary character set (a BINARY, VARB
 ;; => [{:big 18446744073709551615N, :n 7}]
 ```
 
+TINYINT(1) is a boolean because that's how MySQL spells BOOLEAN, and Connector/J and jolt-lang/db's postgres driver both answer a boolean for it. A TIMESTAMP is a `LocalDateTime` as well because MySQL sends it already converted to the session's `time_zone`, which phuttan leaves alone. An `Instant` would mean guessing that zone. It's the same type jolt-lang/db's postgres driver gives a `timestamp`, and never `java.sql.Timestamp`, which Jolt doesn't model.
+
 ## Values that don't fit
 
-A zero date such as `0000-00-00`, a date that doesn't exist (`2026-02-30`, which MySQL can send under `ALLOW_INVALID_DATES`), and a TIME that's negative or 24 hours or longer all come back as the string the server sent. One odd cell doesn't fail the row, but your code has to cope with a string where it expected a `LocalDate` when the table can hold such values.
+A zero date such as `0000-00-00`, a date that doesn't exist (`2026-02-30`, which MySQL can send under `ALLOW_INVALID_DATES`), and a TIME that's negative or 24 hours or longer all come back as the string the server sent. One odd cell doesn't fail the row, and a string can't be mistaken for SQL NULL the way `nil` could. jolt-lang/db's postgres driver does the same with a value it can't parse, such as `infinity`. Your code has to cope with a string where it expected a `LocalDate` when the table can hold such values.
 
 DATETIME text is parsed in ISO form, which reads any fraction width, so DATETIME(3) and DATETIME(6) both work.
 
