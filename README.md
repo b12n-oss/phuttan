@@ -28,10 +28,19 @@ environment variables override the search:
   the connect error names the directory it looked in. Plugins stay loaded for the
   life of the process.
 
-The driver plugs into the driver registry in jolt-lang/db v0.5.1, and
-`deps.edn` pins that release and jolt-lang/time v0.0.20 by tag and sha. To work
-on the registry itself, point the dependency at a local checkout with a
-`:local/root` override.
+Add phuttan to your `deps.edn`:
+
+```clojure
+{:deps {io.github.b12n-oss/phuttan
+        {:git/url "https://github.com/b12n-oss/phuttan.git"
+         :git/tag "v0.1.0"
+         :git/sha "34b686faaa44f7bec71fbab583697eeeeba5b3aa"}}}
+```
+
+The driver plugs into the driver registry in jolt-lang/db v0.5.1, and phuttan's
+`deps.edn` pins that release and jolt-lang/time v0.0.20 by tag and sha, so you
+don't need to list either one. To work on the registry itself, point the
+dependency at a local checkout with a `:local/root` override.
 
 ## Usage
 

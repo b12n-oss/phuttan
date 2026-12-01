@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0 (2026-12-02)
+
 - jolt-lang/db is pinned to the v0.5.1 release and jolt-lang/time to v0.0.20,
   both by tag and sha. v0.5.1 has the driver registry, the isolation hooks and
   the isolation fix (jolt-lang/db#37, #41), and v0.0.20 has the optional-section
