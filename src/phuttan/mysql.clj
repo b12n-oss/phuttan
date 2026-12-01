@@ -169,14 +169,51 @@
   nil)
 
 (def ^:private mysql-opt-reconnect 20)
+(def ^:private opt-connect-timeout 0)
+(def ^:private opt-read-timeout 11)
+(def ^:private opt-write-timeout 12)
+(def ^:private opt-ssl-verify-server-cert 21)
+(def ^:private opt-plugin-dir 22)
+(def ^:private opt-ssl-ca 27)
+(def ^:private opt-tls-verification-callback 7031)
+(def ^:private tls-verify-host 2)
+
+;; Made once per process and kept here so it is never collected. It runs inside
+;; the :blocking mysql_real_connect, so it is :collect-safe. libmariadb's own
+;; check is called with the HOST bit cleared: the chain and the validity period
+;; still count, only the hostname match is dropped. Nothing may throw out of a
+;; C callback, so any throwable answers 1 (failure).
+(defonce ^:private verify-callback
+  (ffi/foreign-callable
+   (fn [ctls flags]
+     (try
+       (f/ma_pvio_tls_verify_server_cert ctls (bit-and flags (bit-not tls-verify-host)))
+       (catch Throwable _ 1)))
+   [:pointer :uint] :int :collect-safe))
+
+(defn- plugin-dir [] (let [d (System/getenv "PHUTTAN_PLUGIN_DIR")] (when-not (str/blank? d) d)))
 
 (defn- connect-session! [m s host desc]
   ;; A silent reconnect would start a fresh session and drop its READ ONLY.
   (f/set-int-option! m mysql-opt-reconnect 0)
+  (when-let [dir (plugin-dir)] (f/set-string-option! m opt-plugin-dir dir))
+  (f/set-int-option! m opt-connect-timeout (or (:connect-timeout s) 10))
+  (when (:read-timeout s) (f/set-int-option! m opt-read-timeout (:read-timeout s)))
+  (when (:write-timeout s) (f/set-int-option! m opt-write-timeout (:write-timeout s)))
+  (when (:ssl-ca s) (f/set-string-option! m opt-ssl-ca (:ssl-ca s)))
+  (case (:ssl-verify s)
+    :ca-only (f/mysql_optionsv_ptr m opt-tls-verification-callback verify-callback)
+    :none (f/set-int-option! m opt-ssl-verify-server-cert 0)
+    nil)
   (let [r (f/with-c-strings [(:host s) (:user s) (:password s) (:dbname s)]
             (fn [hp up pp dp] (f/mysql_real_connect m hp up pp dp (:port s) ffi/null 0)))]
     (when (ffi/null? r)
-      (mysql-failure! m host (str "MySQL connect to " desc " failed: ")))
+      (let [msg (f/mysql_error m)
+            hint (when (str/includes? msg "could not be loaded")
+                   (str " (plugin dir: " (or (plugin-dir) "libmariadb's default")
+                        "; set PHUTTAN_PLUGIN_DIR to override)"))]
+        (error/sql-error! (str "MySQL connect to " desc " failed: " msg hint)
+                          {:errno (f/mysql_errno m) :sqlstate (f/mysql_sqlstate m) :host host})))
     (when-not (zero? (f/with-c-strings ["utf8mb4"] (fn [cs] (f/mysql_set_character_set m cs))))
       (mysql-failure! m host (str "MySQL connect to " desc " failed: ")))))
 
