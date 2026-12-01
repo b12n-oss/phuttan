@@ -50,7 +50,7 @@ jobs:
           out=_site
 
           test -f "$out/index.html"       || { echo "no homepage generated"; exit 1; }
-          test -f "$out/guide/README.html" || { echo "no guide index generated"; exit 1; }
+          test -f "$out/guide/index.html" || { echo "no guide index generated"; exit 1; }
           test -f "$out/images/logo.svg"  || { echo "the README images were not copied"; exit 1; }
           test -d "$out/css"              || { echo "static assets missing"; exit 1; }
           test -f "$out/404.html"         || { echo "no 404 page generated"; exit 1; }
