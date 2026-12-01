@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.1 (2026-12-02)
+
 - `:ssl-verify :full`, the default, now requires TLS and checks the server's
   certificate on every libmariadb build. phuttan used to rely on the library's
   defaults, and Ubuntu 26.04's `libmariadb3` ships with both off, so 0.1.0
