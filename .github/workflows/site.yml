@@ -8,8 +8,9 @@ name: Site
 # Runs on pushes to main, on pull requests and by hand from the Actions tab;
 # `jolt site:build` checks the same thing locally.
 #
-# PUBLISHING IS OFF. The deploy job runs only when the PUBLISH_SITE repository
-# variable is "true" and GitHub Pages is enabled; neither is set.
+# A push to main deploys to https://b12n-oss.github.io/phuttan/. The deploy
+# job runs only while the PUBLISH_SITE repository variable is "true", so
+# setting it to anything else stops publishing.
 
 "on":
   push:
@@ -61,7 +62,7 @@ jobs:
           ! grep -rq '{{site-base}}' "$out" \
             || { echo "unrendered template variable"; exit 1; }
 
-          # Served at jlt-commons.github.io/phuttan/, a root-absolute URL would
+          # Served at b12n-oss.github.io/phuttan/, a root-absolute URL would
           # load the organization site's file instead of this project's.
           if grep -ohE '(href|src)="/[^"]*"' "$out"/*.html "$out"/guide/*.html \
                | grep -vE "=\"$BASE_PATH/"; then
@@ -78,8 +79,8 @@ jobs:
           path: _site
 
   deploy:
-    # Off until the PUBLISH_SITE repository variable is "true" and GitHub Pages
-    # is enabled on this repo. Neither is the case today, on purpose.
+    # Runs on main while the PUBLISH_SITE repository variable is "true".
+    # GitHub Pages is enabled with the workflow as its source.
     if: github.ref == 'refs/heads/main' && vars.PUBLISH_SITE == 'true'
     needs: build
     runs-on: ubuntu-latest

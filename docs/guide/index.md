@@ -10,7 +10,7 @@ phuttan is a MySQL and MariaDB driver for [Jolt](https://github.com/jolt-lang/jo
 ;; => [{:one 1}]
 ```
 
-This site is for reading locally for now. Build and open it with `jolt site:serve`.
+This guide is published at [b12n-oss.github.io/phuttan](https://b12n-oss.github.io/phuttan/). In a checkout, `jolt site:serve` builds and serves the same pages locally.
 
 ## How to read this guide
 
