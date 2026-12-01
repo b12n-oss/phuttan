@@ -163,22 +163,18 @@
   (doseq [s fx/servers]
     (testing (name s)
       (let [bad (str "mysql://root:wr0ng-p%40ss-XYZ@127.0.0.1:" (get-in (fx/config) [s :port]) "/phuttan")
-            ;; The registry's open-connection does not wrap a driver's connect
-            ;; failure as java.sql.SQLException (the shim wraps only statement
-            ;; errors), so it surfaces as ex-info tagged :jdbc/sql-error. Logged
-            ;; for P4.T2 as a registry gap; tighten to SQLException once fixed.
             e (try (nj/execute! bad ["select 1"]) nil
-                   (catch Exception e e))
-            msg (when e (ex-message e))
-            tagged? (boolean (and e (or (instance? java.sql.SQLException e)
-                                        (:jdbc/sql-error (ex-data e)))))
+                   (catch java.sql.SQLException e e))
+            msgs (map ex-message (take-while some? (iterate ex-cause e)))
+            data (pr-str (ex-data e))
+            texts (cons data msgs)
+            msg (first msgs)
+            any-has? (fn [needle] (boolean (some (fn [t] (and t (str/includes? t needle))) texts)))
             names-host? (boolean (and msg (str/includes? msg "127.0.0.1")))
-            has-decoded? (boolean (and msg (str/includes? msg "wr0ng-p@ss-XYZ")))
-            has-encoded? (boolean (and msg (str/includes? msg "wr0ng-p%40ss-XYZ")))
-            has-frag? (boolean (and msg (str/includes? msg "wr0ng")))]
-        (is (some? e) "bad password throws")
-        (is tagged? "failure is an SQL error")
+            auth? (boolean (and msg (str/includes? msg "Access denied")))]
+        (is (some? e) "bad password throws java.sql.SQLException")
         (is names-host? "connect failure names the host")
-        (is (not has-decoded?) "decoded password absent")
-        (is (not has-encoded?) "encoded password absent")
-        (is (not has-frag?) "no password fragment")))))
+        (is auth? "message is the auth failure")
+        (is (not (any-has? "wr0ng-p@ss-XYZ")) "decoded password absent")
+        (is (not (any-has? "wr0ng-p%40ss-XYZ")) "encoded password absent")
+        (is (not (any-has? "wr0ng")) "no password fragment")))))
