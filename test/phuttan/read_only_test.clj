@@ -45,3 +45,36 @@
   (is (phuttan.read-only/allowed? "SELECT 'x; DELETE FROM t'" true))
   ;; under NO_BACKSLASH_ESCAPES 'a\' ends, so the ; after it is real
   (is (not (phuttan.read-only/allowed? "SELECT 'a\\'; DELETE FROM t" false))))
+
+(defn- refused-kw [s]
+  (let [e (try (phuttan.read-only/check! s true) nil (catch clojure.lang.ExceptionInfo e e))]
+    (when e [(:phuttan/refused (ex-data e)) (ex-message e)])))
+
+(deftest non-keyword-first-token-names-no-sql
+  (let [[kw msg] (refused-kw "'DELETE FROM secret_table'")]
+    (is (= "NON-KEYWORD" kw))
+    (is (not (clojure.string/includes? msg "secret_table"))))
+  (is (= "NON-KEYWORD" (first (refused-kw " SELECT 1"))))
+  (is (= "NON-KEYWORD" (first (refused-kw "(DELETE FROM t)")))))
+
+(deftest into-must-be-followed-by-a-variable-or-plain-word
+  (doseq [s ["SELECT 1 INTO OUTFILE '/x'" "SELECT 1 INTO\u0085OUTFILE '/x'"
+             "SELECT 1 INTO" "SELECT 1 INTO 'x'"
+             "WITH c AS (SELECT 1) SELECT 1 INTO OUTFILE '/x'"]]
+    (is (some? (refused-kw s)) s))
+  (is (phuttan.read-only/allowed? "SELECT 1 INTO @x" true)))
+
+(deftest with-is-an-allowlist
+  (doseq [s ["WITH c AS (SELECT 1) SET @a=1" "WITH c AS (SELECT 1) CALL p()" "WITH c AS (SELECT 1) DROP TABLE t"
+             "WITH c AS (SELECT 1) CREATE TABLE t SELECT 1" "WITH c AS (SELECT 1) (DELETE FROM t)"
+             "WITH c AS (SELECT 1)" "WITH" "WITH c AS SELECT 1 SELECT 1"]]
+    (is (= "WITH" (first (refused-kw s))) s))
+  (doseq [s ["WITH c AS (SELECT 1) SELECT * FROM c"
+             "WITH RECURSIVE c (n) AS (SELECT 1 UNION ALL SELECT n+1 FROM c WHERE n < 3) SELECT * FROM c"
+             "WITH a AS (SELECT 1), `b` (x, y) AS (SELECT 1, 2) (SELECT * FROM a)"]]
+    (is (phuttan.read-only/allowed? s true) s)))
+
+(deftest unterminated-tokens-are-refused
+  (doseq [s ["SELECT 'x; DELETE FROM t" "SELECT `x; DELETE FROM t" "SELECT 1 /* ; DELETE FROM t"]]
+    (is (= "UNTERMINATED" (first (refused-kw s))) s))
+  (is (phuttan.read-only/allowed? "SELECT 1 /* ok */" true)))

@@ -70,3 +70,10 @@
   (let [e (try (phuttan.sql/inline "select ?, ?" [1] {:escape esc}) (catch clojure.lang.ExceptionInfo e e))]
     (is (= {:expected 2 :got 1} (select-keys (ex-data e) [:expected :got])))
     (is (not (clojure.string/includes? (ex-message e) "select")))))
+
+(deftest scan-unterminated-markers
+  (is (= [true] (mapv :unterminated (sql/scan "`x"))))
+  (is (= [true] (mapv :unterminated (sql/scan "/* x"))))
+  (is (= [true] (mapv :unterminated (sql/scan "/*! x"))))
+  (is (= [true] (mapv :unterminated (sql/scan "/*/"))))
+  (is (= [nil nil nil] (mapv :unterminated (sql/scan "`x` /* c */ /*! d */")))))

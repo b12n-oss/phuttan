@@ -17,29 +17,57 @@
   [s allowed toks]
   (every? #(contains? allowed (word s %)) toks))
 
-(defn- into-file?
-  "True when the word INTO is directly followed by OUTFILE or DUMPFILE."
+(defn- bad-into?
+  "True when some INTO is not followed by a user variable (@) or a plain word
+  other than OUTFILE and DUMPFILE. Anything odd after INTO counts as bad, since
+  a non-ASCII space may be whitespace to the server."
   [s toks]
   (boolean
    (some (fn [[a b]]
            (and (= "INTO" (word s a))
-                (contains? #{"OUTFILE" "DUMPFILE"} (word s b))))
-         (partition 2 1 toks))))
+                (not (or (and (= :other (:kind b)) (= "@" (sql/token-text s b)))
+                         (and (= :word (:kind b))
+                              (not (contains? #{"OUTFILE" "DUMPFILE"} (word s b))))))))
+         (partition 2 1 nil toks))))
 
 (defn- skip-parens [toks]
   (drop-while #(= :lparen (:kind %)) toks))
 
+(defn- skip-group
+  "toks start at a (. Returns the tokens after the matching ), or nil."
+  [toks]
+  (when (= :lparen (:kind (first toks)))
+    (loop [ts (rest toks) depth 1]
+      (cond
+        (zero? depth) ts
+        (empty? ts) nil
+        :else (recur (rest ts)
+                     (case (:kind (first ts))
+                       :lparen (inc depth)
+                       :rparen (dec depth)
+                       depth))))))
+
+(defn- cte-rest
+  "The tokens after a WITH [RECURSIVE] name [(cols)] AS (body) {, ...} list,
+  or nil when the list is malformed."
+  [s toks]
+  (loop [ts (if (= "RECURSIVE" (word s (first toks))) (rest toks) toks)]
+    (when (contains? #{:word :ident} (:kind (first ts)))
+      (let [ts (rest ts)
+            ts (if (= :lparen (:kind (first ts))) (skip-group ts) ts)]
+        (when (and ts (= "AS" (word s (first ts))))
+          (when-let [ts (skip-group (rest ts))]
+            (if (and (= :other (:kind (first ts))) (= "," (sql/token-text s (first ts))))
+              (recur (rest ts))
+              ts)))))))
+
 (defn- with-ok? [s toks]
-  (let [dml #{"UPDATE" "DELETE" "INSERT" "REPLACE"}
-        step (fn [[depth bad?] t]
-               (case (:kind t)
-                 :lparen [(inc depth) bad?]
-                 :rparen [(dec depth) bad?]
-                 [depth (or bad? (and (zero? depth) (contains? dml (word s t))))]))
-        [_ dml-at-top?] (reduce step [0 false] toks)]
-    (and (boolean (some #(= "SELECT" (word s %)) toks))
-         (not dml-at-top?)
-         (not (into-file? s toks)))))
+  (let [after (cte-rest s (rest toks))
+        inner (skip-parens after)]
+    (and (some? after)
+         (seq after)
+         (= "SELECT" (word s (first inner)))
+         (not (bad-into? s toks)))))
 
 (defn- skip-explain-options
   "Drops ANALYZE, EXTENDED, PARTITIONS and FORMAT = x from the front."
@@ -78,16 +106,16 @@
   (let [t (first toks)
         w (word s t)
         more (rest toks)
-        refuse (fn [ok?] (when-not ok? (or w (sql/token-text s t))))]
+        refuse (fn [ok?] (when-not ok? (or w "NON-KEYWORD")))]
     (cond
       (nil? t) "EMPTY"
 
       (= :lparen (:kind t))
       (let [inner (skip-parens toks)]
-        (when-not (and (= "SELECT" (word s (first inner))) (not (into-file? s toks)))
-          (sql/token-text s t)))
+        (when-not (and (= "SELECT" (word s (first inner))) (not (bad-into? s toks)))
+          "NON-KEYWORD"))
 
-      (= "SELECT" w) (refuse (not (into-file? s toks)))
+      (= "SELECT" w) (refuse (not (bad-into? s toks)))
       (= "WITH" w) (refuse (with-ok? s toks))
       (= "SHOW" w) nil
       (contains? #{"EXPLAIN" "DESCRIBE" "DESC"} w) (explain-refusal s more)
@@ -105,16 +133,18 @@
       (and (= "RELEASE" w) (= "SAVEPOINT" (word s (first more))))
       (refuse (and (= 2 (count more))
                    (contains? #{:word :ident} (:kind (second more)))))
-      :else (or w (sql/token-text s t)))))
+      :else (or w "NON-KEYWORD"))))
 
 (defn- kw-of
   "The refused keyword for sql, or nil when it is allowed."
   [sql backslash-escapes?]
-  (let [toks (into [] (remove #(= :comment (:kind %)))
-                   (sql/scan sql {:backslash-escapes? backslash-escapes?}))]
-    (if (some #(= :exec-comment (:kind %)) toks)
-      "/*!"
-      (let [[stmt after] (split-with #(not= :semicolon (:kind %)) toks)]
+  (let [all (sql/scan sql {:backslash-escapes? backslash-escapes?})]
+    (cond
+      (some #(= :exec-comment (:kind %)) all) "/*!"
+      (some :unterminated all) "UNTERMINATED"
+      :else
+      (let [toks (remove #(= :comment (:kind %)) all)
+            [stmt after] (split-with #(not= :semicolon (:kind %)) toks)]
         (if (seq (rest after))
           "MULTIPLE"
           (refusal sql (vec stmt)))))))

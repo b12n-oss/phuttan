@@ -46,7 +46,8 @@
 (defn scan
   "Tokens of sql as a vector of {:kind k :start i :end j}, whitespace dropped.
   Kinds: :word :string :ident :placeholder :semicolon :lparen :rparen :comment
-  :exec-comment :other. An unterminated string carries :unterminated true.
+  :exec-comment :other. An unterminated string, backtick identifier or block comment carries
+  :unterminated true.
   Options: :backslash-escapes? (default true), false for NO_BACKSLASH_ESCAPES."
   ([sql] (scan sql {}))
   ([^String sql opts]
@@ -71,8 +72,8 @@
                (recur e (conj out (if ok? (tok :string e) (assoc (tok :string e) :unterminated true)))))
 
              (= c 96)
-             (let [[e _] (scan-quoted sql n i 96 false)]
-               (recur e (conj out (tok :ident e))))
+             (let [[e ok?] (scan-quoted sql n i 96 false)]
+               (recur e (conj out (if ok? (tok :ident e) (assoc (tok :ident e) :unterminated true)))))
 
              (= c 63) (recur (inc i) (conj out (tok :placeholder (inc i))))
              (= c 59) (recur (inc i) (conj out (tok :semicolon (inc i))))
@@ -93,8 +94,12 @@
                              (and (< (+ i 3) n)
                                   (= (int (.charAt sql (+ i 2))) 77)
                                   (= (int (.charAt sql (+ i 3))) 33)))
-                   e (block-comment-end sql n (+ i 2))]
-               (recur e (conj out (tok (if exec? :exec-comment :comment) e))))
+                   e (block-comment-end sql n (+ i 2))
+                   closed? (and (>= e (+ i 4))
+                                (= (int (.charAt sql (- e 2))) 42)
+                                (= (int (.charAt sql (dec e))) 47))
+                   t (tok (if exec? :exec-comment :comment) e)]
+               (recur e (conj out (if closed? t (assoc t :unterminated true)))))
 
              :else (recur (inc i) (conj out (tok :other (inc i)))))))))))
 
