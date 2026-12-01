@@ -168,13 +168,27 @@
     (f/mysql_close (get* h :mysql)))
   nil)
 
+(def ^:private mysql-opt-reconnect 20)
+
 (defn- connect-session! [m s host desc]
+  ;; A silent reconnect would start a fresh session and drop its READ ONLY.
+  (f/set-int-option! m mysql-opt-reconnect 0)
   (let [r (f/with-c-strings [(:host s) (:user s) (:password s) (:dbname s)]
             (fn [hp up pp dp] (f/mysql_real_connect m hp up pp dp (:port s) ffi/null 0)))]
     (when (ffi/null? r)
       (mysql-failure! m host (str "MySQL connect to " desc " failed: ")))
     (when-not (zero? (f/with-c-strings ["utf8mb4"] (fn [cs] (f/mysql_set_character_set m cs))))
       (mysql-failure! m host (str "MySQL connect to " desc " failed: ")))))
+
+(defn- verify-read-only!
+  "Checks the read-back of @@session.transaction_read_only. Unless it is the
+  number 1, closes h and throws."
+  [h v]
+  (when-not (and (number? v) (== 1 v))
+    (close h)
+    (error/sql-error! (str "MySQL on " (get* h :host) " did not accept a read-only session")
+                      {:host (get* h :host)}))
+  nil)
 
 (defn connect
   "Opens a connection from a URI string or a spec map. Answers a handle."
@@ -202,10 +216,8 @@
       (when (:read-only s)
         (try
           (run-internal! h "SET SESSION TRANSACTION READ ONLY")
-          (let [v (first (first (:rows (run-internal! h "SELECT @@session.transaction_read_only"))))]
-            (when-not (= 1 (some-> v long))
-              (error/sql-error! (str "MySQL on " host " did not accept a read-only session")
-                                {:host host})))
+          (verify-read-only!
+           h (first (first (:rows (run-internal! h "SELECT @@session.transaction_read_only")))))
           (catch Throwable e
             (close h)
             (throw e)))

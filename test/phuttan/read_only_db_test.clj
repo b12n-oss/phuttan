@@ -44,3 +44,39 @@
         (m/set-read-only! h false)
         (is (= 1 (:count (m/execute-any h "insert into pt_ro values (2)" []))))
         (finally (m/execute-any h "drop table pt_ro" []) (m/close h))))))
+
+(defn- refused-kw [thunk]
+  (:phuttan/refused (ex-data (try (thunk) nil (catch clojure.lang.ExceptionInfo e e)))))
+
+(deftest read-only-refuses-every-sending-path
+  (doseq [s fx/servers]
+    (testing (name s)
+      (let [w (m/connect (fx/spec s))]
+        (try
+          (m/execute-any w "create table if not exists pt_ro (a int)" [])
+          (m/execute-any w "delete from pt_ro" [])
+          (let [h (m/connect (fx/spec s :read-only true))]
+            (try
+              (is (= "INSERT" (refused-kw #(m/update! h "insert into pt_ro values (5)" []))))
+              (is (= "INSERT" (refused-kw #(m/execute-batch h "insert into pt_ro (a) values (?)" [[6] [7]]))))
+              (is (= [[1]] (:rows (m/query-raw h "select 1" []))))
+              (finally (m/close h))))
+          (is (= [[0]] (:rows (m/query-raw w "select count(*) from pt_ro where a in (5,6,7)" []))))
+          (finally (m/execute-any w "drop table if exists pt_ro" []) (m/close w)))))))
+
+(deftest verify-read-only-closes-and-throws-unless-one
+  (doseq [s fx/servers]
+    (testing (name s)
+      (doseq [v [0 "1" nil 2]]
+        (let [h (m/connect (fx/spec s))
+              e (try (#'m/verify-read-only! h v) nil
+                     (catch clojure.lang.ExceptionInfo e e))]
+          (try
+            (is (some? e) (pr-str v))
+            (is (re-find #"did not accept a read-only session" (str (ex-message e))))
+            (is (true? (#'m/get* h :closed)))
+            (finally (m/close h)))))
+      (let [h (m/connect (fx/spec s))]
+        (try (is (nil? (#'m/verify-read-only! h 1)))
+             (is (false? (#'m/get* h :closed)))
+             (finally (m/close h)))))))
