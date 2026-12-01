@@ -8,9 +8,9 @@
 - jolt-lang/time comes from the `develop` branch of the fork burinc/time, pinned
   by sha: upstream `main` plus the optional-section parse and format fixes
   (jolt-lang/time#40 and #42).
-- Transaction isolation reaches the server. phuttan supplies the registry's
-  `:set-isolation!` and `:get-isolation` hooks, so `with-transaction
-  {:isolation ...}` and `setTransactionIsolation` set the session's level, and a
+- The transaction isolation level now reaches the server. phuttan supplies the
+  registry's `:set-isolation!` and `:get-isolation` hooks, so `with-transaction
+  {:isolation ...}` and `setTransactionIsolation` set the session's level. A
   level set right after BEGIN applies to that transaction.
 - MySQL and MariaDB driver over libmariadb's text protocol, registered with
   jolt-lang/db's driver registry by requiring `phuttan.jdbc`. next.jdbc,
@@ -28,10 +28,13 @@
   checked, and a read-only open is refused under `ANSI_QUOTES`.
 - The extra result sets of a CALL are read and discarded.
 - TLS modes `:full`, `:ca-only` and `:none`, and Aurora guidance.
-- `examples/users-store`: a next.jdbc and HoneySQL users store ported from the
-  JVM (HikariCP and Connector/J), with `jolt example:users-store` running its
-  tests against MySQL 8 and MariaDB 11.
-- Tests: `jolt test` (39 tests, 328 assertions) and `jolt test:db` (40 tests, 350
+- An UPDATE counts the rows it matched, as Connector/J does, rather than only
+  the rows whose values changed. phuttan connects with libmariadb's
+  `CLIENT_FOUND_ROWS` to get that.
+- `examples/users-store`, a next.jdbc and HoneySQL users store ported from the
+  JVM, where it ran on HikariCP and Connector/J. `jolt example:users-store` runs
+  its tests against MySQL 8 and MariaDB 11.
+- Tests: `jolt test` (39 tests, 328 assertions) and `jolt test:db` (40 tests, 352
   assertions against MySQL 8 and MariaDB 11 in docker).
 - Licensed under EPL-2.0.
 - Project started: name, README.

@@ -1,9 +1,9 @@
 # users-store
 
-A small users store written for next.jdbc and HoneySQL against MySQL, ported
-from the JVM to Jolt. On the JVM it ran on HikariCP and MySQL Connector/J. Here
-it runs on phuttan, and `src/users_store/db.clj` keeps the original's functions
-and queries apart from the changes listed below.
+A small users store written for next.jdbc and HoneySQL against MySQL. It used
+to run on the JVM with HikariCP and MySQL Connector/J, and now runs on Jolt
+through phuttan. `src/users_store/db.clj` keeps the original's functions and
+queries, apart from the changes below.
 
 ## Run the tests
 
@@ -19,30 +19,27 @@ and libmariadb, like phuttan's own `jolt test:db`.
 
 ## What the port changed
 
-- **The pool.** `create-datasource` built a HikariCP pool. It now calls
-  `next.jdbc/get-datasource` with the same config map, which opens a
-  connection per call. `:maximum-pool-size` is accepted and ignored, so the JVM
-  config still loads.
-- **No RETURNING.** MySQL doesn't have it, so the HoneySQL maps drop
-  `:returning`. `create-user!` asks for `:return-keys`, gets the new id as
-  `{:GENERATED_KEY n}`, and reads the row back for `:id`, `:email` and
-  `:created_at`. `update-user!` reads the row back after the update, and
-  answers nil when there's no such user.
-- **Transactions.** The Hikari pool had autocommit off, so each call ran in a
-  transaction. Here `create-user!` and `update-user!`, which write and then
-  read, use `with-transaction`. The other calls run in autocommit mode.
-- **The update count.** `update-user!` doesn't use the count to tell whether
-  the user exists. libmariadb counts only rows whose values changed, so an
-  update that sets a name to the name it already has answers 0. Connector/J
-  counts the rows matched and would answer 1.
-- **Result shapes.** On Jolt, next.jdbc always answers unqualified, lower-cased
-  keys, and `rs/as-unqualified-lower-maps` is kept only as a marker. The JVM
-  `create-user!` and `update-user!` used the default builder and answered
-  `:users/id`-style keys. Here they answer `:id`, `:email`, `:created_at` and so
-  on. TIMESTAMP and DATETIME columns read as `java.time.LocalDateTime`, where
-  Connector/J gives `java.sql.Timestamp`.
+The pool went first. `create-datasource` built a HikariCP pool, and now it
+calls `next.jdbc/get-datasource` with the same config map, which opens a
+connection per call. `:maximum-pool-size` is still accepted and ignored, so the
+JVM config loads unchanged.
 
-Everything else, the HoneySQL maps and the `execute!`/`execute-one!` calls, is
-the same code. HoneySQL 2.7.1350 loads on
-Jolt as is, because phuttan brings jolt-lang/time, which supplies the
-`java.util.Locale` HoneySQL needs.
+MySQL has no RETURNING, so the HoneySQL maps lose `:returning`.
+`create-user!` asks for `:return-keys`, gets the new id back as
+`{:GENERATED_KEY n}`, then reads the row for `:id`, `:email` and `:created_at`.
+`update-user!` reads the row after updating it and returns nil when there's no
+such user, looking it up by the new `:id` if the update changed it. Both of
+those write and then read, so they run inside `with-transaction`. The Hikari
+pool had autocommit off, which put every call in a transaction. The other calls
+here run in autocommit mode.
+
+Results come back in a different shape. On Jolt, next.jdbc always returns
+unqualified, lower-cased keys, and `rs/as-unqualified-lower-maps` is only a
+marker. On the JVM, `create-user!` and `update-user!` used the default builder
+and returned `:users/id`-style keys. Here you get `:id`, `:email`,
+`:created_at` and so on. TIMESTAMP and DATETIME columns read as
+`java.time.LocalDateTime`, where Connector/J gives `java.sql.Timestamp`.
+
+The HoneySQL maps and the `execute!` and `execute-one!` calls didn't change.
+HoneySQL 2.7.1350 loads on Jolt as it is, since it only needs
+`java.util.Locale`, and phuttan brings jolt-lang/time, which supplies it.

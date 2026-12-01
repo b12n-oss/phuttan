@@ -158,12 +158,12 @@ label is lower case, `:generated_key`.
 
 ## Transaction isolation
 
-`with-transaction {:isolation :serializable}`, clojure.jdbc's `:isolation-level`
-and `setTransactionIsolation` send the level to the server as the session's
-level, and `getTransactionIsolation` reads it back from
-`@@transaction_isolation`, or from `@@tx_isolation` on MariaDB before 11.1.
-A level set at the start of a transaction applies to that transaction, and
-clojure.jdbc puts the old one back when it ends:
+`with-transaction {:isolation ...}`, clojure.jdbc's `:isolation-level` and
+`setTransactionIsolation` all set the session's isolation level on the server.
+`getTransactionIsolation` asks the server too, reading `@@transaction_isolation`,
+or `@@tx_isolation` on MariaDB before 11.1. When you pass a level to
+`with-transaction`, that transaction runs at it, and clojure.jdbc restores the
+old level afterwards:
 
 ```clojure
 (jdbc/with-transaction [tx ds {:isolation :read-committed}]
@@ -171,11 +171,11 @@ clojure.jdbc puts the old one back when it ends:
 ```
 
 MySQL fixes a transaction's level when it begins, and the shim has already sent
-BEGIN by the time the level arrives. So while nothing else has run in that
-transaction, phuttan commits it empty and begins it again at the new level. Once
-a statement has run, the work stays in the transaction and the new level starts
-with the next one, as with Connector/J. Levels other than JDBC's four (1, 2, 4
-and 8) are refused. A read-only connection accepts a level too, and stays read-only.
+BEGIN by the time clojure.jdbc sets the level. If nothing else has run in the
+transaction yet, phuttan commits it empty and begins again at the new level. If a statement has already run, phuttan leaves the work
+alone and the level starts with the next transaction, which is what Connector/J
+does. Only JDBC's four levels (1, 2, 4 and 8) are accepted. A read-only
+connection takes a level as well and stays read-only.
 
 ## Read-only mode
 
@@ -252,10 +252,10 @@ vouches for.
 
 ## Example
 
-[examples/users-store](examples/users-store) is a users store written for
-next.jdbc and HoneySQL against MySQL, ported from the JVM. Its README lists what
-the port changed: the connection pool, RETURNING, transactions and the update
-count. `jolt example:users-store` runs its tests against both containers.
+[examples/users-store](examples/users-store) is a small users store, written for
+next.jdbc and HoneySQL against MySQL and ported from the JVM. Its README covers
+what had to change, mostly the connection pool and RETURNING.
+`jolt example:users-store` runs its tests against both containers.
 
 ## Testing
 
@@ -284,9 +284,6 @@ the host ports, so nothing binds a fixed port. The ports are written to
   running alongside phuttan gets them now. phuttan doesn't depend on either one.
   It parses DATETIME text in ISO form, which reads any fraction width, so
   DATETIME(3) and DATETIME(6) both work.
-- An UPDATE's count is the number of rows it changed, which is libmariadb's
-  default. Connector/J counts the rows the WHERE matched, so an UPDATE that
-  sets a column to the value it already has answers 0 here and 1 there.
 - Through JDBC, errors are a `SQLException` with the message only, with no
   `errorCode` or `SQLState`.
 - The clojure.jdbc conformance suite in jolt-lang/db is SQLite-only upstream, so

@@ -71,13 +71,15 @@ A multi-row INSERT gives the first id only, and `insert-multi!` returns one key 
 | Generated keys from a multi-row INSERT | one per row | the first id, one result per statement or chunk |
 | Prepared statements | server-side, optionally | none. Parameters are escaped and inlined |
 | Connection parameters | `useSSL`, `serverTimezone` and many more | a short fixed list, and unknown URI parameters are refused |
-| UPDATE count | rows matched | rows changed, so an UPDATE to the same value counts 0 |
+| UPDATE count | rows matched | rows matched (libmariadb's `CLIENT_FOUND_ROWS`) |
 | Errors through JDBC | `errorCode` and `SQLState` | `SQLException` with the message only |
 | Transaction isolation | sent to the server | sent to the server; a level set after a statement in a transaction starts with the next one |
 
 ## Transaction isolation
 
-`with-transaction {:isolation ...}`, clojure.jdbc's `:isolation-level` and `setTransactionIsolation` send the level to the server as the session's level, and `getTransactionIsolation` reads `@@transaction_isolation` back, or `@@tx_isolation` on MariaDB before 11.1, which doesn't have the newer name. MySQL fixes a transaction's level when it begins, and the shim has already sent BEGIN by the time clojure.jdbc sets the level. So while nothing else has run in that transaction, phuttan commits it empty and begins it again at the new level. Once a statement has run, the work stays in the transaction and the level starts with the next one, as with Connector/J. Only JDBC's four levels (1, 2, 4 and 8) are accepted. A read-only connection accepts a level as well, and its session stays read-only.
+`with-transaction {:isolation ...}`, clojure.jdbc's `:isolation-level` and `setTransactionIsolation` all set the session's level on the server, and `getTransactionIsolation` reads it back from `@@transaction_isolation` (or `@@tx_isolation` on MariaDB before 11.1, which lacks the newer name).
+
+MySQL fixes a transaction's level when it begins, but the shim sends BEGIN before clojure.jdbc sets the level. So if nothing else has run in the transaction yet, phuttan commits it empty and begins again at the new level. Once a statement has run, the work is left alone and the level applies from the next transaction on, as with Connector/J. Only JDBC's four levels (1, 2, 4 and 8) are accepted. A read-only connection accepts a level too, and its session stays read-only.
 
 ## Known gaps
 
