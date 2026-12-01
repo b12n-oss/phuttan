@@ -1,0 +1,177 @@
+(ns phuttan.mysql
+  "The core of the driver: connect, close, execute and batch over libmariadb's
+  text protocol. A handle is a tagged table holding the MYSQL pointer and the
+  session facts the callers need. Nothing here prints a password, a URI or a
+  spec map."
+  (:require [clojure.string :as str]
+            [jolt.ffi :as ffi]
+            [phuttan.error :as error]
+            [phuttan.ffi :as f]
+            [phuttan.spec :as spec]
+            [phuttan.sql :as sql]
+            [phuttan.types :as types]))
+
+(def ^:private handle-tag :phuttan/handle)
+
+(clojure.core/__register-class-methods! handle-tag
+  {"toString" (fn [self] (str "phuttan.mysql[" (jolt.host/ref-get self :desc) "]"))})
+
+(defn- get* [h k] (jolt.host/ref-get h k))
+(defn- put! [h k v] (jolt.host/ref-put! h k v))
+
+(defn- mysql-ptr
+  "The MYSQL pointer of an open handle."
+  [h]
+  (when (get* h :closed)
+    (error/sql-error! "The MySQL connection is closed" {:host (get* h :host)}))
+  (get* h :mysql))
+
+(defn- mysql-failure!
+  "Throws the error m is holding: errno, SQLSTATE and message, naming host."
+  [m host prefix]
+  (error/sql-error! (str prefix (f/mysql_error m))
+                    {:errno (f/mysql_errno m) :sqlstate (f/mysql_sqlstate m) :host host}))
+
+(defn- server-error! [m host]
+  (error/sql-error! (str "MySQL error " (f/mysql_errno m) " (" (f/mysql_sqlstate m) ") on " host
+                         ": " (f/mysql_error m))
+                    {:errno (f/mysql_errno m) :sqlstate (f/mysql_sqlstate m) :host host}))
+
+(defn- read-cells [res fields]
+  (let [n (count fields)
+        ps (ffi/sizeof :pointer)]
+    (loop [acc []]
+      (let [row (f/mysql_fetch_row res)]
+        (if (ffi/null? row)
+          acc
+          (let [lens (f/mysql_fetch_lengths res)]
+            (recur (conj acc
+                         (mapv (fn [i]
+                                 (let [cell (ffi/read row :pointer (* i ps))]
+                                   (types/decode (nth fields i)
+                                                 (when-not (ffi/null? cell)
+                                                   (ffi/read-array cell (ffi/read lens :ulong (* i 8)))))))
+                               (range n))))))))))
+
+(defn- run!*
+  "Sends the finished SQL string and reads the outcome."
+  [h ^String sql-text]
+  (let [m (mysql-ptr h)
+        host (get* h :host)
+        bs (.getBytes sql-text "UTF-8")
+        rc (f/with-c-strings [bs] (fn [p] (f/mysql_real_query m p (alength bs))))]
+    (when-not (zero? rc) (server-error! m host))
+    (let [res (f/mysql_store_result m)]
+      (if (ffi/null? res)
+        (if (zero? (f/mysql_field_count m))
+          {:labels [] :rows [] :count (f/mysql_affected_rows m) :insert-id (f/mysql_insert_id m)}
+          (server-error! m host))
+        (try
+          (let [fields (mapv (fn [i] (f/read-field res i)) (range (f/mysql_num_fields res)))]
+            {:labels (mapv :name fields)
+             :rows (read-cells res fields)
+             :count 0
+             :insert-id 0})
+          (finally (f/mysql_free_result res)))))))
+
+(defn- escaper [h]
+  (let [m (mysql-ptr h)]
+    (fn [^String s]
+      (let [bs (.getBytes s "UTF-8")
+            len (alength bs)
+            out (ffi/alloc (inc (* 2 len)))]
+        (try
+          (let [n (f/with-c-strings [bs]
+                    (fn [from] (f/mysql_real_escape_string m out from len)))]
+            (String. (ffi/read-array out n) "UTF-8"))
+          (finally (ffi/free out)))))))
+
+(defn- refresh-backslash! [h]
+  (let [r (run!* h "SELECT @@session.sql_mode")
+        mode (first (first (:rows r)))]
+    (put! h :backslash (not (str/includes? (str mode) "NO_BACKSLASH_ESCAPES")))))
+
+(defn- set-statement? [^String sql-text]
+  (when-let [t (first (sql/scan sql-text))]
+    (and (= :word (:kind t))
+         (= "SET" (str/upper-case (sql/token-text sql-text t))))))
+
+(defn execute-any
+  "Runs sql with params inlined. Answers {:labels :rows :count :insert-id}."
+  [h sql-text params]
+  (mysql-ptr h)
+  (let [text (sql/inline sql-text params {:escape (escaper h)
+                                          :backslash-escapes? (get* h :backslash)})
+        r (run!* h text)]
+    (when (set-statement? text) (refresh-backslash! h))
+    r))
+
+(defn query-raw [h sql-text params]
+  (select-keys (execute-any h sql-text params) [:labels :rows]))
+
+(defn update! [h sql-text params]
+  (:count (execute-any h sql-text params)))
+
+(defn execute-batch
+  "Runs sql once per group of params, in one transaction unless the session is
+  already inside one. Answers one result map per group."
+  [h sql-text groups]
+  (let [m (mysql-ptr h)
+        own? (zero? (bit-and (f/server-status m) 1))]
+    (when own? (run!* h "BEGIN"))
+    (try
+      (let [rs (mapv (fn [g] (execute-any h sql-text g)) groups)]
+        (when own? (run!* h "COMMIT"))
+        rs)
+      (catch Throwable e
+        (when own?
+          (try (run!* h "ROLLBACK") (catch Throwable _ nil)))
+        (throw e)))))
+
+(defn max-params [_h] 65535)
+
+(defn close
+  "Closes the connection. Calling it again does nothing."
+  [h]
+  (when-not (get* h :closed)
+    (put! h :closed true)
+    (f/mysql_close (get* h :mysql)))
+  nil)
+
+(defn- connect-session! [m s host desc]
+  (let [r (f/with-c-strings [(:host s) (:user s) (:password s) (:dbname s)]
+            (fn [hp up pp dp] (f/mysql_real_connect m hp up pp dp (:port s) ffi/null 0)))]
+    (when (ffi/null? r)
+      (mysql-failure! m host (str "MySQL connect to " desc " failed: ")))
+    (when-not (zero? (f/with-c-strings ["utf8mb4"] (fn [cs] (f/mysql_set_character_set m cs))))
+      (mysql-failure! m host (str "MySQL connect to " desc " failed: ")))))
+
+(defn connect
+  "Opens a connection from a URI string or a spec map. Answers a handle."
+  [uri-or-spec]
+  (f/ensure-loaded!)
+  (let [s (spec/parse uri-or-spec)
+        desc (spec/describe s)
+        host (str (:host s) ":" (:port s))
+        m (f/mysql_init ffi/null)]
+    (when (ffi/null? m)
+      (error/sql-error! (str "MySQL connect to " desc " failed: mysql_init returned NULL")
+                        {:host host}))
+    (try
+      (connect-session! m s host desc)
+      (catch Throwable e
+        (try (f/mysql_close m) (catch Throwable _ nil))
+        (throw e)))
+    (let [h (jolt.host/tagged-table handle-tag)]
+      (put! h :mysql m)
+      (put! h :desc desc)
+      (put! h :host host)
+      (put! h :backslash true)
+      (put! h :read-only false)
+      (put! h :client-check false)
+      (put! h :closed false)
+      (try (refresh-backslash! h)
+           (catch Throwable e
+             (close h)
+             (throw e)))
+      h)))
