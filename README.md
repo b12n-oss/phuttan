@@ -9,8 +9,6 @@ through next.jdbc can run on Jolt without a JVM or a JDBC driver.
 The name is พุดตาน, the Confederate rose. Its flowers open white in the
 morning and turn pink, then red, by evening.
 
-It's private while it's young.
-
 ## Install
 
 phuttan needs libmariadb, the C client library from `mariadb-connector-c`.
@@ -30,14 +28,9 @@ environment variables override the search:
   the connect error names the directory it looked in. Plugins stay loaded for the
   life of the process.
 
-The driver plugs into a driver registry that jolt-lang/db doesn't have yet. Until
-it's accepted upstream, `deps.edn` pins jolt-lang/db to the `develop` branch of the
-fork [burinc/db](https://github.com/burinc/db/tree/develop), which is upstream
-`main` plus the registry. jolt-lang/time comes from the `develop` branch of the
-fork [burinc/time](https://github.com/burinc/time/tree/develop) the same way, so
-you get the two `DateTimeFormatter` fixes listed under Known gaps while they wait
-for review upstream. Both are pinned by sha, and a clone builds with nothing else checked out.
-To work on the registry itself, point the dependency at a local checkout with a
+The driver plugs into the driver registry in jolt-lang/db v0.5.1, and
+`deps.edn` pins that release and jolt-lang/time v0.0.20 by tag and sha. To work
+on the registry itself, point the dependency at a local checkout with a
 `:local/root` override.
 
 ## Usage
@@ -273,24 +266,10 @@ the host ports, so nothing binds a fixed port. The ports are written to
 ## Known gaps
 
 - No server-side prepared statements. Parameters are escaped and inlined.
-- A jolt-lang/time `DateTimeFormatter` pattern with an optional fraction, such as
-  `[.SSSSSS]`, drops the first fraction digit when parsing
-  ([burinc/jolt#66](https://github.com/burinc/jolt/issues/66), fixed in
-  [jolt-lang/time#40](https://github.com/jolt-lang/time/pull/40)), and prints the
-  brackets when formatting
-  ([burinc/jolt#68](https://github.com/burinc/jolt/issues/68), fixed in
-  [jolt-lang/time#42](https://github.com/jolt-lang/time/pull/42)). The
-  burinc/time `develop` branch that phuttan pins carries both fixes, so code
-  running alongside phuttan gets them now. phuttan doesn't depend on either one.
-  It parses DATETIME text in ISO form, which reads any fraction width, so
-  DATETIME(3) and DATETIME(6) both work.
 - Through JDBC, errors are a `SQLException` with the message only, with no
   `errorCode` or `SQLState`.
 - The clojure.jdbc conformance suite in jolt-lang/db is SQLite-only upstream, so
   it hasn't been run against MySQL.
-- The `:mysql` driver registry lives on the fork's `develop` branch and hasn't been
-  proposed to jolt-lang/db yet. It's described in
-  [burinc/jolt#43](https://github.com/burinc/jolt/issues/43).
 
 ## License
 

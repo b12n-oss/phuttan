@@ -1,6 +1,6 @@
 # Contributing
 
-phuttan is private while it's young, so for now changes come from the people who already have access. This page covers how to build and test it, and the habits that keep a change easy to review.
+This page covers how to build and test phuttan, and the habits that keep a change easy to review.
 
 ## Setup
 
@@ -68,7 +68,7 @@ Guide pages have no frontmatter. Put links between pages as relative `.md` links
 
 ## Working on the driver registry
 
-jolt-lang/db comes from the `develop` branch of the fork burinc/db, pinned by sha in `deps.edn`, because the registry phuttan registers with isn't upstream yet. To change the registry and phuttan together, point the dependency at a local checkout of the fork. Add an alias to your copy of `deps.edn`, and don't commit it:
+jolt-lang/db is pinned to a release by tag and sha in `deps.edn`. To change the registry and phuttan together, point the dependency at a local checkout of jolt-lang/db. Add an alias to your copy of `deps.edn`, and don't commit it:
 
 ```clojure
 :aliases {:local-db {:override-deps {io.github.jolt-lang/db {:local/root "/path/to/your/db"}}}
@@ -81,7 +81,7 @@ Then run anything with the alias in front of the others:
 jolt -A:local-db:test -m phuttan.test-runner
 ```
 
-The `jolt test` and `jolt test:db` tasks don't take the alias, so use the command above or edit the dependency itself in your local `deps.edn` while you work. Move the pin to a new sha once the registry change is pushed to the fork.
+The `jolt test` and `jolt test:db` tasks don't take the alias, so use the command above or edit the dependency itself in your local `deps.edn` while you work. Once your registry change is in a jolt-lang/db release, move the pin to that release's tag and sha.
 
 ## Conventions
 

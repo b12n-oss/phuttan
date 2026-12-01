@@ -2,12 +2,10 @@
 
 ## Unreleased
 
-- jolt-lang/db comes from the `develop` branch of the fork burinc/db, pinned by
-  sha, instead of a local checkout, so a fresh clone builds. `develop` is upstream
-  `main` plus the driver registry and the isolation fix (jolt-lang/db#37).
-- jolt-lang/time comes from the `develop` branch of the fork burinc/time, pinned
-  by sha: upstream `main` plus the optional-section parse and format fixes
-  (jolt-lang/time#40 and #42).
+- jolt-lang/db is pinned to the v0.5.1 release and jolt-lang/time to v0.0.20,
+  both by tag and sha. v0.5.1 has the driver registry, the isolation hooks and
+  the isolation fix (jolt-lang/db#37, #41), and v0.0.20 has the optional-section
+  parse and format fixes (jolt-lang/time#40, #42). Neither needs a fork any more.
 - The transaction isolation level now reaches the server. phuttan supplies the
   registry's `:set-isolation!` and `:get-isolation` hooks, so `with-transaction
   {:isolation ...}` and `setTransactionIsolation` set the session's level. A

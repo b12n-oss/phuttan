@@ -84,7 +84,5 @@ MySQL fixes a transaction's level when it begins, but the shim sends BEGIN befor
 ## Known gaps
 
 - No server-side prepared statements. Parameters are escaped and inlined.
-- A jolt-lang/time `DateTimeFormatter` pattern with an optional fraction, such as `[.SSSSSS]`, drops the first fraction digit when parsing ([burinc/jolt#66](https://github.com/burinc/jolt/issues/66), fixed in [jolt-lang/time#40](https://github.com/jolt-lang/time/pull/40)), and prints the brackets when formatting ([burinc/jolt#68](https://github.com/burinc/jolt/issues/68), fixed in [jolt-lang/time#42](https://github.com/jolt-lang/time/pull/42)). The burinc/time `develop` branch that phuttan pins carries both fixes, so code running alongside phuttan gets them now. phuttan doesn't depend on either one. It parses DATETIME text in ISO form, which reads any fraction width, so DATETIME(3) and DATETIME(6) both work.
 - Through JDBC, errors are a `SQLException` with the message only, with no `errorCode` or `SQLState`.
 - The clojure.jdbc conformance suite in jolt-lang/db is SQLite-only upstream, so it hasn't been run against MySQL.
-- The `:mysql` driver registry lives on the fork's `develop` branch and hasn't been proposed to jolt-lang/db yet. It's described in [burinc/jolt#43](https://github.com/burinc/jolt/issues/43).

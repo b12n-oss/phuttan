@@ -25,7 +25,7 @@ The library loads on the first connection, not when you require the namespace, s
 
 ## Add the dependency
 
-The driver plugs into a driver registry that jolt-lang/db doesn't have yet. Until that's accepted upstream, phuttan depends on the `develop` branch of the fork [burinc/db](https://github.com/burinc/db/tree/develop), which is upstream `main` plus the registry, pinned by sha. jolt-lang/time comes from the `develop` branch of the fork [burinc/time](https://github.com/burinc/time/tree/develop) the same way, for two `DateTimeFormatter` fixes still in review upstream. Its `deps.edn` carries both pins, so a project that depends on phuttan gets the right jolt-lang/db and jolt-lang/time without listing them:
+The driver plugs into the driver registry that jolt-lang/db has had since v0.5.1. phuttan's `deps.edn` pins jolt-lang/db v0.5.1 and jolt-lang/time v0.0.20, so a project that depends on phuttan gets the right jolt-lang/db and jolt-lang/time without listing them:
 
 ```clojure
 {:deps {io.github.b12n-oss/phuttan
@@ -33,7 +33,7 @@ The driver plugs into a driver registry that jolt-lang/db doesn't have yet. Unti
          :git/sha "<a commit sha>"}}}
 ```
 
-The repository is private for now, so the URL won't clone for most people yet. Until it's public, point at a checkout instead:
+To work against a phuttan checkout, such as while you change phuttan itself, point at the directory instead:
 
 ```clojure
 {:deps {io.github.b12n-oss/phuttan {:local/root "/path/to/phuttan"}}}
