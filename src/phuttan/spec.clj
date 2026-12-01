@@ -14,7 +14,8 @@
     (when (<= 0 i) i)))
 
 (defn- decode
-  "Percent-decode s as UTF-8. `+` stays a plus. A bad escape names `field`."
+  "Percent-decode s as UTF-8. `+` stays a plus. A bad escape names `field`
+  (a keyword)."
   [s field]
   (if-not (str/includes? s "%")
     s
@@ -28,7 +29,7 @@
               (let [h (when (< (+ i 2) n) (hex-val (bit-and (aget bs (+ i 1)) 0xFF)))
                     l (when (< (+ i 2) n) (hex-val (bit-and (aget bs (+ i 2)) 0xFF)))]
                 (when-not (and h l)
-                  (sql-error! (str "Malformed percent escape in " field) {:field field}))
+                  (sql-error! (str "Malformed percent escape in " (name field)) {:field field}))
                 (.write out (int (+ (* 16 h) l)))
                 (recur (+ i 3)))
               (do (.write out (int (bit-and b 0xFF)))
@@ -70,16 +71,20 @@
                     k (if (neg? i) pair (subs pair 0 i))
                     v (if (neg? i) "" (subs pair (inc i)))]
                 (when-not (contains? query-keys k)
-                  (sql-error! (str "Unknown connection parameter " k)
+                  ;; the key may hold a misplaced password tail, so only
+                  ;; plain option-looking names are echoed
+                  (sql-error! (if (re-matches #"[a-z][a-z-]{0,30}" k)
+                                (str "Unknown connection parameter " k)
+                                "Unknown connection parameter (name withheld)")
                               {:field :query}))
-                (assoc m (keyword k) (decode v (str "parameter " k))))))
+                (assoc m (keyword k) (decode v :query)))))
           {}
           (str/split q #"&")))
 
 (defn- parse-rest
   "Parse [user[:password]@]host[:port][/dbname][?k=v&...] into raw (string)
   fields. Does not coerce."
-  [s]
+  [s strict?]
   (let [qi (.indexOf ^String s "?")
         [pre q] (if (neg? qi) [s nil] [(subs s 0 qi) (subs s (inc qi))])
         si (.indexOf ^String pre "/")
@@ -88,9 +93,9 @@
         [userinfo hostport] (if (neg? ai) [nil auth] [(subs auth 0 ai) (subs auth (inc ai))])
         ci (when userinfo (.indexOf ^String userinfo ":"))
         user (when (and userinfo (seq (if (and ci (<= 0 ci)) (subs userinfo 0 ci) userinfo)))
-               (decode (if (<= 0 ci) (subs userinfo 0 ci) userinfo) "user"))
+               (decode (if (<= 0 ci) (subs userinfo 0 ci) userinfo) :user))
         password (when (and ci (<= 0 ci))
-                   (decode (subs userinfo (inc ci)) "password"))
+                   (decode (subs userinfo (inc ci)) :password))
         [host port] (if (str/starts-with? hostport "[")
                       (let [e (.indexOf ^String hostport "]")]
                         (when (neg? e) (sql-error! "Invalid host" {:field :host}))
@@ -100,7 +105,10 @@
                           [(subs hostport 1 e) (when (seq tail) (subs tail 1))]))
                       (let [i (.indexOf ^String hostport ":")]
                         (if (neg? i) [hostport nil] [(subs hostport 0 i) (subs hostport (inc i))])))
-        dbname (when (seq path) (decode path "dbname"))]
+        dbname (when (seq path) (decode path :dbname))]
+    (when strict?
+      (when (empty? host) (sql-error! "The connection URI has no host" {:field :host}))
+      (when (and port (empty? port)) (sql-error! "The connection URI has an empty port" {:field :port})))
     (merge (parse-query (or q ""))
            (cond-> {}
              (seq host) (assoc :host host)
@@ -118,7 +126,12 @@
                     (str/starts-with? s "mariadb://") (subs s 10)
                     :else (sql-error! "Connection URI must start with mysql:// or mariadb://"
                                       {:field :scheme}))]
-    (parse-rest rest*)))
+    (let [ei (count (take-while #(not (contains? #{\/ \?} %)) rest*))]
+      (when (str/includes? (subs rest* ei) "@")
+        (sql-error! (str "The connection URI has an @ after the host; percent-encode "
+                         "the user and password (@ is %40)")
+                    {:field :uri})))
+    (parse-rest rest* true)))
 
 (defn- map->raw [m]
   (let [vendor (or (:subprotocol m) (:vendor m) (:dbtype m))
@@ -128,7 +141,7 @@
         sub (when-let [sn (:subname m)]
               (when-not (and (string? sn) (str/starts-with? sn "//"))
                 (sql-error! "Invalid subname" {:field :subname}))
-              (parse-rest (subs sn 2)))
+              (parse-rest (subs sn 2) false))
         explicit (cond-> (select-keys m [:host :port :user :password :read-only
                                          :ssl-ca :ssl-verify :connect-timeout
                                          :read-timeout :write-timeout])
@@ -144,6 +157,8 @@
                   (map? spec) (map->raw spec)
                   :else (sql-error! "Connection spec must be a URI string or a map"
                                     {:field :spec}))
+        _ (doseq [k [:user :password]]
+            (when (and (some? (get raw k)) (not (string? (get raw k)))) (bad! k)))
         out (cond-> {:host (or (:host raw) "127.0.0.1")
                      :port (if (some? (:port raw)) (parse-port (:port raw) :port) 3306)
                      :read-only (if (some? (:read-only raw)) (parse-bool (:read-only raw) :read-only) false)
@@ -165,5 +180,5 @@
   "user@host:port/dbname, without the password. user@ and /dbname drop when nil."
   [{:keys [host port user dbname]}]
   (str (when user (str user "@"))
-       host ":" port
+       (if (str/includes? host ":") (str "[" host "]") host) ":" port
        (when dbname (str "/" dbname))))

@@ -49,3 +49,35 @@
   (is (= :none (:ssl-verify (phuttan.spec/parse {:dbtype "mysql" :ssl-verify "none"}))))
   (is (= {:host "127.0.0.1" :port 3306 :read-only false :ssl-verify :full}
          (phuttan.spec/parse {:classname "x" :foo 1}))))
+
+(defn- thrown [spec]
+  (try (phuttan.spec/parse spec) nil (catch clojure.lang.ExceptionInfo e e)))
+
+(defn- leaks? [e & needles]
+  (let [t (str (ex-message e) (pr-str (ex-data e)))]
+    (boolean (some #(clojure.string/includes? t %) needles))))
+
+(deftest fix-round-1
+  (doseq [bad ["mysql://u:pa?ss@h/app" "mysql://u:pa?hunter2"]]
+    (let [e (thrown bad)]
+      (is e bad)
+      (is (not (leaks? e "u:pa" "ss@h" "hunter2" "app")) bad)))
+  (is (= "Unknown connection parameter (name withheld)"
+         (ex-message (thrown "mysql://h/app?Bad_Key=1"))))
+  (is (= "Unknown connection parameter bogus" (ex-message (thrown "mysql://h/app?bogus=1"))))
+  (let [e (thrown "mysql://u:123/x@h")]
+    (is e)
+    (is (= :uri (:field (ex-data e))))
+    (is (not (leaks? e "123" "x@h"))))
+  (doseq [[bad f] [["mysql:///db" :host] ["mysql://u:p@/db" :host] ["mysql://h:/db" :port]]]
+    (let [e (thrown bad)]
+      (is e bad)
+      (is (= f (:field (ex-data e))) bad)))
+  (is (= "127.0.0.1" (:host (phuttan.spec/parse {:dbtype "mysql" :user "u"}))))
+  (doseq [k [:password :user]]
+    (let [e (thrown {:dbtype "mysql" k 123})]
+      (is e)
+      (is (= k (:field (ex-data e))))
+      (is (not (leaks? e "123")))))
+  (is (every? keyword? [(:field (ex-data (thrown "mysql://u:pw%zz@h")))]))
+  (is (= "u@[::1]:3306/db" (phuttan.spec/describe (phuttan.spec/parse "mysql://u@[::1]/db")))))
