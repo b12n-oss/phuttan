@@ -41,6 +41,9 @@
 
 (defn -main [& args]
   (let [db? (= "--db" (first args))
+        _ (when (and db? (str/blank? (System/getenv "PHUTTAN_TEST_DB")))
+            (println "PHUTTAN_TEST_DB is unset; run jolt test:db")
+            (System/exit 1))
         ns-names (if db? (rest args) args)
         nses (if (seq ns-names) (map symbol ns-names) (test-nses "test" db?))]
     (if (empty? nses)

@@ -6,7 +6,8 @@
  :deps {io.github.jolt-lang/time {:git/url "https://github.com/jolt-lang/time.git"
                                   :git/sha "5104b050e331ff4fadd7488c958bf121ca5c91d9"}}
 
- :aliases {:test {:extra-paths ["test"]}}
+ :aliases {:test {:extra-paths ["test"]}
+           :ci {:extra-paths ["ci"]}}
 
  ;; Run as `jolt <task>`; `jolt info` lists them. This EDN is read by Jolt's
  ;; reader: no #"regex", @deref or #(...), so use re-pattern, deref and fn.
@@ -23,4 +24,22 @@
 
   test
   {:doc "Run the unit tests (no database): jolt test [ns ...] runs only the namespaces named; jolt test --db runs the *_db_test.clj ones"
-   :task (apply shell "jolt" "-A:test" "-m" "phuttan.test-runner" *command-line-args*)}}}
+   :task (apply shell "jolt" "-A:test" "-m" "phuttan.test-runner" *command-line-args*)}
+
+  db:up
+  {:doc "Start throwaway MySQL 8 and MariaDB 11 containers on Docker-picked ports; writes target/test-db.edn"
+   :task (shell "jolt" "-A:ci" "-m" "test-db" "up")}
+
+  db:down
+  {:doc "Remove the throwaway database containers and their files under target/"
+   :task (shell "jolt" "-A:ci" "-m" "test-db" "down")}
+
+  test:db
+  {:doc "Start both containers, run the *_db_test.clj tests, remove the containers (PHUTTAN_KEEP_DB=1 keeps them)"
+   :task (do (shell "jolt" "-A:ci" "-m" "test-db" "up")
+             (try
+               (apply shell {:env (assoc (into {} (System/getenv)) "PHUTTAN_TEST_DB" "target/test-db.edn")}
+                      "jolt" "-A:test" "-m" "phuttan.test-runner" "--db" *command-line-args*)
+               (finally
+                 (when-not (= "1" (System/getenv "PHUTTAN_KEEP_DB"))
+                   (shell "jolt" "-A:ci" "-m" "test-db" "down")))))}}}
