@@ -2,8 +2,13 @@
   "Registers phuttan's MySQL and MariaDB driver with jolt-lang/db's driver
   registry. Require this once, before opening a MySQL connection, and
   next.jdbc, clojure.jdbc and java.sql.DriverManager take mysql: and mariadb:
-  URIs and {:dbtype \"mysql\"} maps."
-  (:require [db.jdbc-shim :as shim]
+  URIs and {:dbtype \"mysql\"} maps.
+
+  It also loads db.jdbc. Without it, clojure.jdbc's map-spec path goes through
+  DriverManager, which ignores the properties, so credentials and :read-only
+  would be dropped."
+  (:require [db.jdbc]
+            [db.jdbc-shim :as shim]
             [phuttan.mysql :as mysql]))
 
 (shim/register-driver!
