@@ -193,17 +193,30 @@
 
 (defn- plugin-dir [] (let [d (System/getenv "PHUTTAN_PLUGIN_DIR")] (when-not (str/blank? d) d)))
 
+(defn- option!
+  "Throws when rc, the answer of a mysql_options call, is nonzero. Names the
+  option, never its value. The caller (connect) closes the handle on a throw."
+  [what rc host]
+  (when-not (zero? rc)
+    (error/sql-error! (str "could not set MySQL option " what) {:host host}))
+  nil)
+
 (defn- connect-session! [m s host desc]
   ;; A silent reconnect would start a fresh session and drop its READ ONLY.
-  (f/set-int-option! m mysql-opt-reconnect 0)
-  (when-let [dir (plugin-dir)] (f/set-string-option! m opt-plugin-dir dir))
-  (f/set-int-option! m opt-connect-timeout (or (:connect-timeout s) 10))
-  (when (:read-timeout s) (f/set-int-option! m opt-read-timeout (:read-timeout s)))
-  (when (:write-timeout s) (f/set-int-option! m opt-write-timeout (:write-timeout s)))
-  (when (:ssl-ca s) (f/set-string-option! m opt-ssl-ca (:ssl-ca s)))
+  (option! "reconnect" (f/set-int-option! m mysql-opt-reconnect 0) host)
+  (when-let [dir (plugin-dir)]
+    (option! "plugin-dir" (f/set-string-option! m opt-plugin-dir dir) host))
+  (option! "connect-timeout" (f/set-int-option! m opt-connect-timeout (or (:connect-timeout s) 10)) host)
+  (when (:read-timeout s)
+    (option! "read-timeout" (f/set-int-option! m opt-read-timeout (:read-timeout s)) host))
+  (when (:write-timeout s)
+    (option! "write-timeout" (f/set-int-option! m opt-write-timeout (:write-timeout s)) host))
+  (when (:ssl-ca s)
+    (option! "ssl-ca" (f/set-string-option! m opt-ssl-ca (:ssl-ca s)) host))
   (case (:ssl-verify s)
-    :ca-only (f/mysql_optionsv_ptr m opt-tls-verification-callback verify-callback)
-    :none (f/set-int-option! m opt-ssl-verify-server-cert 0)
+    :ca-only (option! "tls-verification-callback"
+                      (f/mysql_optionsv_ptr m opt-tls-verification-callback verify-callback) host)
+    :none (option! "ssl-verify-server-cert" (f/set-int-option! m opt-ssl-verify-server-cert 0) host)
     nil)
   (let [r (f/with-c-strings [(:host s) (:user s) (:password s) (:dbname s)]
             (fn [hp up pp dp] (f/mysql_real_connect m hp up pp dp (:port s) ffi/null 0)))]

@@ -2,9 +2,11 @@
   "TLS verification modes, the plugin dir override and timeouts. MySQL only:
   the mariadb image has no CA file to copy out."
   (:require [babashka.process :as process]
+            [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [phuttan.db-fixture :as db-fixture]
+            [phuttan.ffi :as f]
             [phuttan.mysql :as m]))
 
 (defn- ssl-cipher [h]
@@ -27,14 +29,36 @@
     (is (= 2026 (errno {:ssl-ca other-ca :ssl-verify :ca-only})) ":ca-only still checks the chain")
     (is (ok? {:ssl-ca other-ca :ssl-verify :none}) ":none skips verification even with a CA, as documented")))
 
-(deftest unroutable-host-times-out
-  (let [t0 (System/currentTimeMillis)
-        e (try (m/connect {:dbtype "mysql" :host "192.0.2.1" :user "x" :password "y" :connect-timeout 2}) nil
-               (catch clojure.lang.ExceptionInfo e e))
-        elapsed (- (System/currentTimeMillis) t0)]
-    (println "unroutable connect elapsed ms:" elapsed)
-    (is e)
-    (is (< elapsed 6000))))
+(def ^:private silent-listener
+  "A local TCP listener that accepts and never sends the MySQL greeting. The
+  port is picked by the OS and read from the first line it prints."
+  (str "import socket,time;s=socket.socket();s.bind(('127.0.0.1',0));s.listen(5);"
+       "print(s.getsockname()[1],flush=True);time.sleep(30)"))
+
+(deftest silent-server-times-out
+  (let [p (process/process {:err :inherit} "python3" "-c" silent-listener)]
+    (try
+      (let [port (parse-long (.readLine (io/reader (:out p))))
+            t0 (System/currentTimeMillis)
+            e (try (m/connect {:dbtype "mysql" :host "127.0.0.1" :port port :user "x" :password "y"
+                               :connect-timeout 2}) nil
+                   (catch clojure.lang.ExceptionInfo e e))
+            elapsed (- (System/currentTimeMillis) t0)]
+        (println "silent listener connect elapsed ms:" elapsed)
+        (is e)
+        (is (<= 1500 elapsed 5999)))
+      (finally (process/destroy p)))))
+
+(deftest failed-option-set-throws
+  (let [h (m/connect (db-fixture/spec :mysql))
+        mp (#'m/mysql-ptr h)
+        e (try (#'m/option! "bogus" (f/set-int-option! mp 99999 1) "h") nil
+               (catch clojure.lang.ExceptionInfo e e))]
+    (try
+      (is e)
+      (is (str/includes? (str (ex-message e)) "bogus"))
+      (is (nil? (#'m/option! "ok" 0 "h")))
+      (finally (m/close h)))))
 
 (deftest missing-plugin-dir-is-named
   (let [cfg (db-fixture/config)
