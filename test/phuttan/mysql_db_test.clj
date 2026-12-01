@@ -151,6 +151,30 @@
           (m/execute-any h "INSERT INTO pt_bs VALUES (?)" ["a\\b'c"])
           (is (= [["a\\b'c"]] (:rows (m/execute-any h "SELECT s FROM pt_bs" [])))))))))
 
+(deftest backslash-mode-from-comment-led-set
+  (doseq [s fx/servers]
+    (testing (name s)
+      (let [h (m/connect (fx/spec s))]
+        (try
+          (m/execute-any h "/* x */ SET SESSION sql_mode='NO_BACKSLASH_ESCAPES'" [])
+          (is (= [["a\\" 7]] (:rows (m/execute-any h "select 'a\\', ?" [7]))))
+          (finally (m/close h)))))))
+
+(deftest unsigned-64-bit-ids
+  (doseq [s fx/servers]
+    (testing (name s)
+      (with-conn s ["pt_big"]
+        (fn [h]
+          (m/execute-any h "CREATE TABLE pt_big (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, a INT) AUTO_INCREMENT=9223372036854775808" [])
+          (let [r (m/execute-any h "INSERT INTO pt_big (a) VALUES (?)" [1])]
+            (is (= 9223372036854775808N (:insert-id r)))
+            (is (pos? (:insert-id r)))
+            (is (= 1 (:count r))))
+          (m/execute-any h "DROP TABLE pt_big" [])
+          (m/execute-any h "CREATE TABLE pt_big (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY) AUTO_INCREMENT=18446744073709551610" [])
+          (is (= 18446744073709551610N
+                 (:insert-id (m/execute-any h "INSERT INTO pt_big VALUES (NULL)" [])))))))))
+
 (deftest batch
   (doseq [s fx/servers]
     (testing (name s)

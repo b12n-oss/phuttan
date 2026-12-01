@@ -45,12 +45,14 @@
         (if (ffi/null? row)
           acc
           (let [lens (f/mysql_fetch_lengths res)]
+            (when (ffi/null? lens)
+              (error/sql-error! "mysql_fetch_lengths returned NULL" {}))
             (recur (conj acc
                          (mapv (fn [i]
                                  (let [cell (ffi/read row :pointer (* i ps))]
                                    (types/decode (nth fields i)
                                                  (when-not (ffi/null? cell)
-                                                   (ffi/read-array cell (ffi/read lens :ulong (* i 8)))))))
+                                                   (ffi/read-array cell (ffi/read lens :ulong (* i (ffi/sizeof :ulong))))))))
                                (range n))))))))))
 
 (defn- run!*
@@ -64,7 +66,10 @@
     (let [res (f/mysql_store_result m)]
       (if (ffi/null? res)
         (if (zero? (f/mysql_field_count m))
-          {:labels [] :rows [] :count (f/mysql_affected_rows m) :insert-id (f/mysql_insert_id m)}
+          (let [n (f/mysql_affected_rows m)]
+            ;; (my_ulonglong)-1 means the statement was an error or a SELECT
+            (when (= n 18446744073709551615N) (server-error! m host))
+            {:labels [] :rows [] :count n :insert-id (f/mysql_insert_id m)})
           (server-error! m host))
         (try
           (let [fields (mapv (fn [i] (f/read-field res i)) (range (f/mysql_num_fields res)))]
@@ -83,28 +88,27 @@
         (try
           (let [n (f/with-c-strings [bs]
                     (fn [from] (f/mysql_real_escape_string m out from len)))]
+            (when (= n 18446744073709551615N)
+              (error/sql-error! "mysql_real_escape_string failed" {}))
             (String. (ffi/read-array out n) "UTF-8"))
           (finally (ffi/free out)))))))
 
-(defn- refresh-backslash! [h]
-  (let [r (run!* h "SELECT @@session.sql_mode")
-        mode (first (first (:rows r)))]
-    (put! h :backslash (not (str/includes? (str mode) "NO_BACKSLASH_ESCAPES")))))
+(def ^:private no-backslash-escapes 512)
 
-(defn- set-statement? [^String sql-text]
-  (when-let [t (first (sql/scan sql-text))]
-    (and (= :word (:kind t))
-         (= "SET" (str/upper-case (sql/token-text sql-text t))))))
+(defn- backslash-escapes?
+  "False while the session has NO_BACKSLASH_ESCAPES. libmariadb refreshes
+  server_status after every statement, and mysql_real_escape_string reads the
+  same flag."
+  [m]
+  (zero? (bit-and (f/server-status m) no-backslash-escapes)))
 
 (defn execute-any
   "Runs sql with params inlined. Answers {:labels :rows :count :insert-id}."
   [h sql-text params]
-  (mysql-ptr h)
-  (let [text (sql/inline sql-text params {:escape (escaper h)
-                                          :backslash-escapes? (get* h :backslash)})
-        r (run!* h text)]
-    (when (set-statement? text) (refresh-backslash! h))
-    r))
+  (let [m (mysql-ptr h)
+        text (sql/inline sql-text params {:escape (escaper h)
+                                          :backslash-escapes? (backslash-escapes? m)})]
+    (run!* h text)))
 
 (defn query-raw [h sql-text params]
   (select-keys (execute-any h sql-text params) [:labels :rows]))
@@ -166,12 +170,7 @@
       (put! h :mysql m)
       (put! h :desc desc)
       (put! h :host host)
-      (put! h :backslash true)
       (put! h :read-only false)
       (put! h :client-check false)
       (put! h :closed false)
-      (try (refresh-backslash! h)
-           (catch Throwable e
-             (close h)
-             (throw e)))
       h)))
