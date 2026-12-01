@@ -80,7 +80,7 @@
         (and (= "INTO" w)
              (= :other (:kind (second ts)))
              (= "@" (sql/token-text s (second ts)))
-             (contains? #{:word :ident} (:kind (nth ts 2 nil))))
+             (contains? #{:word :ident :string} (:kind (nth ts 2 nil))))
         (recur (drop 3 ts))
         :else ts))))
 
@@ -94,7 +94,13 @@
 
 (declare refusal)
 
-(defn- explain-refusal [s toks]
+(defn- name-tok? [kinds t] (contains? kinds (:kind t)))
+
+(defn- explain-refusal
+  "EXPLAIN, DESCRIBE and DESC take a statement, FOR CONNECTION n, FOR SCHEMA s
+  and a statement, or a table with an optional column. Anything else refuses,
+  since an unknown form might carry a statement the check never sees."
+  [s toks]
   (let [ts (skip-explain-options s toks)
         t (first ts)
         w (word s t)]
@@ -102,7 +108,26 @@
       (or (= :lparen (:kind t))
           (contains? #{"SELECT" "WITH" "TABLE" "UPDATE" "DELETE" "INSERT" "REPLACE"} w))
       (refusal s ts)
-      :else nil)))
+
+      (and (= "FOR" w) (= "CONNECTION" (word s (second ts))))
+      (when-not (and (= 3 (count (take 4 ts)))
+                     (some? (re-matches #"\d+" (or (some->> (nth ts 2) (sql/token-text s)) ""))))
+        "EXPLAIN")
+
+      (and (= "FOR" w) (= "SCHEMA" (word s (second ts)))
+           (name-tok? #{:word :ident :string} (nth ts 2 nil))
+           (seq (drop 3 ts)))
+      (explain-refusal s (drop 3 ts))
+
+      (= "FOR" w) "EXPLAIN"
+
+      ;; a table, then at most one column
+      (and (name-tok? #{:word :ident} t)
+           (<= (count ts) 2)
+           (every? #(name-tok? #{:word :ident :string} %) (rest ts)))
+      nil
+
+      :else "EXPLAIN")))
 
 (defn- refusal
   "The keyword to report when toks (one statement, comments dropped) may not
