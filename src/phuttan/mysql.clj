@@ -7,6 +7,7 @@
             [jolt.ffi :as ffi]
             [phuttan.error :as error]
             [phuttan.ffi :as f]
+            [phuttan.read-only :as read-only]
             [phuttan.spec :as spec]
             [phuttan.sql :as sql]
             [phuttan.types :as types]))
@@ -106,9 +107,34 @@
   "Runs sql with params inlined. Answers {:labels :rows :count :insert-id}."
   [h sql-text params]
   (let [m (mysql-ptr h)
+        backslash? (backslash-escapes? m)
         text (sql/inline sql-text params {:escape (escaper h)
-                                          :backslash-escapes? (backslash-escapes? m)})]
+                                          :backslash-escapes? backslash?})]
+    (when (get* h :client-check)
+      (read-only/check! text backslash?))
     (run!* h text)))
+
+(defn- run-internal!
+  "Runs a statement of the driver's own, skipping the client read-only check."
+  [h sql-text]
+  (run!* h sql-text))
+
+(defn read-only?
+  "True when the connection was opened with :read-only true."
+  [h]
+  (boolean (get* h :read-only)))
+
+(defn set-read-only!
+  "On a connection opened read-only, true does nothing and false throws. On a
+  writable one it turns the client check on or off; the server session is
+  untouched."
+  [h on?]
+  (if (get* h :read-only)
+    (when-not on?
+      (error/sql-error! "this connection was opened with :read-only true and stays read-only"
+                        {:host (get* h :host)}))
+    (put! h :client-check (boolean on?)))
+  nil)
 
 (defn query-raw [h sql-text params]
   (select-keys (execute-any h sql-text params) [:labels :rows]))
@@ -173,4 +199,16 @@
       (put! h :read-only false)
       (put! h :client-check false)
       (put! h :closed false)
+      (when (:read-only s)
+        (try
+          (run-internal! h "SET SESSION TRANSACTION READ ONLY")
+          (let [v (first (first (:rows (run-internal! h "SELECT @@session.transaction_read_only"))))]
+            (when-not (= 1 (some-> v long))
+              (error/sql-error! (str "MySQL on " host " did not accept a read-only session")
+                                {:host host})))
+          (catch Throwable e
+            (close h)
+            (throw e)))
+        (put! h :read-only true)
+        (put! h :client-check true))
       h)))
