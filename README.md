@@ -101,13 +101,16 @@ The user and password are percent-encoded, which matters for `@`, `/`, `?`, `&`,
 | `:read-timeout` | `read-timeout` | Seconds. Unset by default |
 | `:write-timeout` | `write-timeout` | Seconds. Unset by default |
 
-Nothing is set for the read and write timeouts unless you ask, so a server that
-stops answering blocks a query forever. Set `:read-timeout` for anything that
-talks over a network you don't control.
+Timeouts are whole seconds and must be positive, so `0` is refused. Nothing is
+set for the read and write timeouts unless you ask, so a server that stops
+answering blocks a query forever. Set `:read-timeout` for anything that talks
+over a network you don't control.
 
-Parameters Connector/J takes, like `useSSL` or `serverTimezone`, are refused. So
-is any other unknown parameter, and the error lists the accepted ones without
-echoing what you sent, since a bad key can be the tail of a password.
+In a URI, parameters Connector/J takes, like `useSSL` or `serverTimezone`, are
+refused. So is any other unknown parameter, and the error lists the accepted ones
+without echoing what you sent, since a bad key can be the tail of a password. A
+map works differently: keys phuttan doesn't use are ignored, because next.jdbc
+and clojure.jdbc maps carry keys of their own, like `:classname`.
 
 ## Types
 
