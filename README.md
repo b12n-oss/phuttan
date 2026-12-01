@@ -9,6 +9,8 @@ through next.jdbc can run on Jolt without a JVM or a JDBC driver.
 The name is พุดตาน, the Confederate rose. Its flowers open white in the
 morning and turn pink, then red, by evening.
 
+The guide is at [b12n-oss.github.io/phuttan](https://b12n-oss.github.io/phuttan/).
+
 ## Install
 
 phuttan needs libmariadb, the C client library from `mariadb-connector-c`.
