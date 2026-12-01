@@ -1,0 +1,26 @@
+{:paths ["src"]
+
+ :jolt/min-version "0.8.32"
+
+ ;; jolt-lang/time is pinned to the commit jolt-lang/db uses.
+ :deps {io.github.jolt-lang/time {:git/url "https://github.com/jolt-lang/time.git"
+                                  :git/sha "5104b050e331ff4fadd7488c958bf121ca5c91d9"}}
+
+ :aliases {:test {:extra-paths ["test"]}}
+
+ ;; Run as `jolt <task>`; `jolt info` lists them. This EDN is read by Jolt's
+ ;; reader: no #"regex", @deref or #(...), so use re-pattern, deref and fn.
+ :tasks
+ {:requires ([clojure.edn :as edn])
+
+  info
+  {:doc "List the tasks with what each one does"
+   :task (let [tasks (:tasks (edn/read-string (slurp "deps.edn")))]
+           (println "phuttan tasks (run as: jolt <task>)")
+           (doseq [[k v] (sort-by (fn [[k _]] (str k)) tasks)
+                   :when (and (symbol? k) (map? v))]
+             (println (format "  %-16s %s" k (:doc v "")))))}
+
+  test
+  {:doc "Run the unit tests (no database): jolt test [ns ...] runs only the namespaces named; jolt test --db runs the *_db_test.clj ones"
+   :task (apply shell "jolt" "-A:test" "-m" "phuttan.test-runner" *command-line-args*)}}}
