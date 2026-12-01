@@ -5,13 +5,6 @@ moves to the CHANGELOG.
 
 ## Next
 
-- **Settle four type and mode defaults before 1.0.** They follow Connector/J
-  where it has an answer, and changing one later would break callers:
-  - TINYINT(1) reads as a boolean.
-  - DATETIME and TIMESTAMP both read as `LocalDateTime`, with no zone.
-  - A zero date (`0000-00-00`) comes back as a string.
-  - A read-only connection still accepts BEGIN, COMMIT and the other
-    transaction statements, so `with-transaction` works on one.
 - **Error codes on `SQLException`.** A failed statement gives a message only,
   so code that checks for a duplicate key has to read the text. libmariadb
   already reports the error number (1062) and SQLState (`23000`).
