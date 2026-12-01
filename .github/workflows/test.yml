@@ -28,7 +28,10 @@ jobs:
           version: ${{ env.JOLT_VERSION }}
 
       - name: Install libmariadb
-        run: sudo apt-get update -q && sudo apt-get install -y -q libmariadb3
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q libmariadb3
+          jolt -e "(require '[phuttan.ffi :as f]) (f/ensure-loaded!) (println :libmariadb (f/mysql_get_client_version))"
+          ldd "$(ldconfig -p | awk '/libmariadb.so.3 /{print $NF; exit}')" | grep -iE "ssl|tls|crypto" || true
 
       - name: Unit tests
         run: jolt test

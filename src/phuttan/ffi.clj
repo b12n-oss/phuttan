@@ -54,6 +54,8 @@
             (reset! loaded-path (load-first!))))))
 
 (ffi/defcfn mysql_init "mysql_init" [:pointer] :pointer)
+;; Connector/C's package version as a number: 30411 for 3.4.11.
+(ffi/defcfn mysql_get_client_version "mysql_get_client_version" [] :ulong)
 (ffi/defcfn mysql_options "mysql_options" [:pointer :int :pointer] :int)
 ;; mysql_optionsv is variadic, so it needs the declared tail: a fixed-arity
 ;; binding crashes on macOS arm64.
