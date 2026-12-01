@@ -4,7 +4,8 @@
   the library; ensure-loaded! does, and the bindings resolve at their first
   call, the way jolt-lang/db's pg.clj does it."
   (:require [clojure.string :as str]
-            [jolt.ffi :as ffi]))
+            [jolt.ffi :as ffi]
+            [phuttan.error :as error]))
 
 (def ^:private mac-paths
   ["/opt/homebrew/opt/mariadb-connector-c/lib/libmariadb.dylib"
@@ -17,19 +18,28 @@
 (defonce ^:private loaded-path (atom nil))
 (defonce ^:private load-lock (Object.))
 
-(defn- try-load [path]
-  (try (ffi/load-library path) path (catch Throwable _ nil)))
+(defn- try-load
+  "Loads path. Answers {:path p} on success or {:cause msg} on failure, where
+  msg is the loader's own message (a path, never a secret)."
+  [path]
+  (try (ffi/load-library path) {:path path}
+       (catch Throwable e {:cause (str (ex-message e))})))
 
 (defn- load-first! []
   (let [env (System/getenv "PHUTTAN_LIBMARIADB")]
     (if (and env (not (str/blank? env)))
-      (or (try-load env)
-          (throw (ex-info (str "libmariadb did not load from PHUTTAN_LIBMARIADB=" env) {})))
+      (let [r (try-load env)]
+        (or (:path r)
+            (throw (ex-info (str "libmariadb did not load from PHUTTAN_LIBMARIADB=" env
+                                 ": " (:cause r))
+                            {}))))
       (let [candidates (if (str/starts-with? (str (System/getProperty "os.name")) "Mac")
                          mac-paths
-                         other-paths)]
-        (or (some try-load candidates)
+                         other-paths)
+            tried (map (fn [p] [p (try-load p)]) candidates)]
+        (or (some (fn [[_ r]] (:path r)) tried)
             (throw (ex-info (str "libmariadb not found (tried: " (str/join ", " candidates)
+                                 "; " (str/join "; " (map (fn [[_ r]] (:cause r)) tried))
                                  "). Install mariadb-connector-c or set PHUTTAN_LIBMARIADB to its path.")
                             {})))))))
 
@@ -118,6 +128,6 @@
   (let [p (ffi/alloc 4)]
     (try (ffi/write p :uint 0)
          (when-not (zero? (mariadb_get_info mysql connection-server-status p))
-           (throw (ex-info "mariadb_get_info(SERVER_STATUS) failed" {})))
+           (error/sql-error! "mariadb_get_info(SERVER_STATUS) failed"))
          (ffi/read p :uint 0)
          (finally (ffi/free p)))))

@@ -16,6 +16,11 @@
     (is (not (zero? (:exit r))))
     (is (str/includes? (str (:out r) (:err r)) "PHUTTAN_LIBMARIADB"))))
 
+(deftest bad-env-path-carries-the-dlopen-cause
+  (let [r (jolt-eval "(require 'phuttan.ffi) (phuttan.ffi/ensure-loaded!)")]
+    (is (str/includes? (str (:out r) (:err r)) "cannot load /nonexistent/libmariadb.dylib"))
+    (is (str/includes? (str (:out r) (:err r)) "load-library"))))
+
 (deftest requiring-does-not-load
   (let [r (jolt-eval "(require 'phuttan.ffi) (println :loaded-ns)")]
     (is (zero? (:exit r)))
