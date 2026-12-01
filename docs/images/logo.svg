@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="title">
+  <title id="title">phuttan</title>
+  <!-- A phuttan (Hibiscus mutabilis) seen from the front: five broad, overlapping
+       petals that run from white at the top, round the flower through pale pink
+       and pink to red, the way one flower ages from morning to evening. A deep
+       red eye sits at the middle, with the staminal column rising from it and
+       its yellow anthers around the tip. -->
+  <defs>
+    <!-- one petal, pointing up from the flower's centre at (64,64) -->
+    <path id="petal" d="M64 64 C47 57 34 41 38 24 C42 9 56 6 64 11 C72 6 86 9 90 24 C94 41 81 57 64 64 Z"/>
+    <!-- a darker flush at the base of each petal, as the species has -->
+    <radialGradient id="eye" cx="64" cy="64" r="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#B3173A" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#B3173A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="column" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F8E08A"/>
+      <stop offset="1" stop-color="#E9B63A"/>
+    </linearGradient>
+  </defs>
+  <g stroke-width="1.4" stroke-linejoin="round">
+    <!-- petals in order of age: white, pale pink, pink, rose, red. Each one
+         overlaps the next, and the last tucks under the first. -->
+    <use xlink:href="#petal" href="#petal" transform="rotate(288 64 64)" fill="#D8283F" stroke="#9E1630"/>
+    <use xlink:href="#petal" href="#petal" transform="rotate(216 64 64)" fill="#EE6C84" stroke="#C03A55"/>
+    <use xlink:href="#petal" href="#petal" transform="rotate(144 64 64)" fill="#F7A4B8" stroke="#D56C88"/>
+    <use xlink:href="#petal" href="#petal" transform="rotate(72 64 64)" fill="#FCD6DF" stroke="#E39CAF"/>
+    <use xlink:href="#petal" href="#petal" transform="rotate(0 64 64)" fill="#FFFFFF" stroke="#E6B8C4"/>
+    <!-- the eye -->
+    <circle cx="64" cy="64" r="24" fill="url(#eye)" stroke="none"/>
+    <!-- the staminal column, leaning a little to the right -->
+    <path d="M64 66 C64 56 65 48 67 40" fill="none" stroke="url(#column)" stroke-width="5" stroke-linecap="round"/>
+    <g fill="#F2C13E" stroke="#B88A1C" stroke-width="0.8">
+      <circle cx="61" cy="45" r="2.2"/>
+      <circle cx="73" cy="45" r="2.2"/>
+      <circle cx="59" cy="53" r="2.2"/>
+      <circle cx="74" cy="54" r="2.2"/>
+      <circle cx="67" cy="38" r="2.4"/>
+    </g>
+  </g>
+</svg>

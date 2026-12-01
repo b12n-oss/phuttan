@@ -1,4 +1,6 @@
-# phuttan
+<p align="center"><img src="docs/images/logo.svg" alt="phuttan logo: a cotton rose whose five petals shade from white through pink to red around a yellow staminal column" width="128"></p>
+
+<h1 align="center">phuttan</h1>
 
 phuttan is a MySQL and MariaDB driver for [Jolt](https://github.com/jolt-lang/jolt).
 It binds libmariadb through `jolt.ffi`, so Clojure code that talks to MySQL
@@ -265,3 +267,16 @@ the host ports, so nothing binds a fixed port. The ports are written to
 
 phuttan is released under the [Eclipse Public License 2.0](LICENSE). It loads
 libmariadb (LGPL-2.1 or later) at run time and doesn't bundle it.
+
+## The name
+
+phuttan (พุดตาน) is the Thai name for *Hibiscus mutabilis*, the Confederate
+rose or cotton rose. A flower opens white in the morning, turns pink by
+midday and is red by evening, so one shrub carries all three colours at once.
+
+<p align="center"><img src="docs/images/phuttan-blanco.jpg" alt="Botanical plate of Hibiscus mutabilis, double-flowered form: a leafy stem with a large pink-red flower and, drawn below, a white one" width="240"></p>
+
+*Hibiscus mutabilis* var. *flore pleno* from Francisco Manuel Blanco's *Flora de
+Filipinas*, Gran edición, Atlas I (1880 to 1883). Public domain, via
+[Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Hibiscus_mutabilis_Blanco1.175-original.png).
+The logo in `docs/images/logo.svg` was drawn for this project.
