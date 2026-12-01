@@ -33,9 +33,12 @@ environment variables override the search:
 The driver plugs into a driver registry that jolt-lang/db doesn't have yet. Until
 it's accepted upstream, `deps.edn` pins jolt-lang/db to the `develop` branch of the
 fork [burinc/db](https://github.com/burinc/db/tree/develop), which is upstream
-`main` plus the registry. A clone builds with nothing else checked out. To work on
-the registry itself, point the dependency at a local checkout with a `:local/root`
-override.
+`main` plus the registry. jolt-lang/time comes from the `develop` branch of the
+fork [burinc/time](https://github.com/burinc/time/tree/develop) the same way, so
+you get the two `DateTimeFormatter` fixes listed under Known gaps while they wait
+for review upstream. Both are pinned by sha, and a clone builds with nothing else checked out.
+To work on the registry itself, point the dependency at a local checkout with a
+`:local/root` override.
 
 ## Usage
 
@@ -255,9 +258,11 @@ the host ports, so nothing binds a fixed port. The ports are written to
   [jolt-lang/time#40](https://github.com/jolt-lang/time/pull/40)), and prints the
   brackets when formatting
   ([burinc/jolt#68](https://github.com/burinc/jolt/issues/68), fixed in
-  [jolt-lang/time#42](https://github.com/jolt-lang/time/pull/42)). phuttan doesn't
-  depend on either fix. It parses DATETIME text in ISO form, which reads any
-  fraction width, so DATETIME(3) and DATETIME(6) both work.
+  [jolt-lang/time#42](https://github.com/jolt-lang/time/pull/42)). The
+  burinc/time `develop` branch that phuttan pins carries both fixes, so code
+  running alongside phuttan gets them now. phuttan doesn't depend on either one.
+  It parses DATETIME text in ISO form, which reads any fraction width, so
+  DATETIME(3) and DATETIME(6) both work.
 - Through JDBC, errors are a `SQLException` with the message only, with no
   `errorCode` or `SQLState`.
 - The clojure.jdbc conformance suite in jolt-lang/db is SQLite-only upstream, so
