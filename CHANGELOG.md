@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- jolt-lang/db comes from the `develop` branch of the fork burinc/db, pinned by
+  sha, instead of a local checkout, so a fresh clone builds. `develop` is upstream
+  `main` plus the driver registry and the isolation fix (jolt-lang/db#37).
 - MySQL and MariaDB driver over libmariadb's text protocol, registered with
   jolt-lang/db's driver registry by requiring `phuttan.jdbc`. next.jdbc,
   clojure.jdbc and `java.sql.DriverManager` accept `mysql:` and `mariadb:` URIs
