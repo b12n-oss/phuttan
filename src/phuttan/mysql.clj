@@ -125,7 +125,12 @@
                                           :backslash-escapes? backslash?})]
     (when (get* h :client-check)
       (read-only/check! text backslash?))
-    (run!* h text)))
+    (put! h :fresh-begin false)
+    (let [out (run!* h text)]
+      ;; the shim opens a transaction with exactly "BEGIN"; set-isolation! may
+      ;; restart it only while nothing else has run in it
+      (when (= "BEGIN" text) (put! h :fresh-begin true))
+      out)))
 
 (defn- run-internal!
   "Runs a statement of the driver's own, skipping the client read-only check."
@@ -148,6 +153,38 @@
                         {:host (get* h :host)}))
     (put! h :client-check (boolean on?)))
   nil)
+
+(def ^:private isolation-names
+  {1 "READ UNCOMMITTED" 2 "READ COMMITTED" 4 "REPEATABLE READ" 8 "SERIALIZABLE"})
+
+(defn set-isolation!
+  "Sends a JDBC isolation level (1, 2, 4 or 8) to the server as the session
+  level. MySQL fixes a transaction's level when it begins, and the shim sends
+  BEGIN before clojure.jdbc sets the level, so while nothing else has run in
+  that transaction it is committed empty and begun again at the new level.
+  Once a statement has run, the work is left alone and the level starts with
+  the next transaction, as with Connector/J. It runs as the driver's own
+  statement, so a read-only connection accepts it, and it doesn't change the
+  session's access mode."
+  [h level in-tx?]
+  (let [l (or (isolation-names level)
+              (error/sql-error! (str "Unsupported transaction isolation level: " level)
+                                {:level level}))
+        set-session (str "SET SESSION TRANSACTION ISOLATION LEVEL " l)]
+    (if (and in-tx? (get* h :fresh-begin))
+      (do (run-internal! h "COMMIT")
+          (try (run-internal! h set-session)
+               (finally (run-internal! h "BEGIN"))))
+      (run-internal! h set-session))
+    nil))
+
+(defn get-isolation
+  "The session's isolation level as a JDBC int, read from the server."
+  [h]
+  (let [v (ffirst (:rows (run-internal! h "SELECT @@transaction_isolation")))]
+    (or ({"READ-UNCOMMITTED" 1 "READ-COMMITTED" 2 "REPEATABLE-READ" 4 "SERIALIZABLE" 8} v)
+        (error/sql-error! (str "unknown transaction isolation level from the server: " v)
+                          {:host (get* h :host)}))))
 
 (defn query-raw [h sql-text params]
   (select-keys (execute-any h sql-text params) [:labels :rows]))

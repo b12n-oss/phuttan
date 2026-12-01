@@ -156,6 +156,26 @@ A multi-row INSERT gives the first id only, and `insert-multi!` returns one key 
 statement or chunk, where Connector/J returns one per row. Through clojure.jdbc the
 label is lower case, `:generated_key`.
 
+## Transaction isolation
+
+`with-transaction {:isolation :serializable}`, clojure.jdbc's `:isolation-level`
+and `setTransactionIsolation` send the level to the server as the session's
+level, and `getTransactionIsolation` reads it back from `@@transaction_isolation`.
+A level set at the start of a transaction applies to that transaction, and
+clojure.jdbc puts the old one back when it ends:
+
+```clojure
+(jdbc/with-transaction [tx ds {:isolation :read-committed}]
+  (jdbc/execute! tx ["select * from pets"]))   ;; runs at READ COMMITTED
+```
+
+MySQL fixes a transaction's level when it begins, and the shim has already sent
+BEGIN by the time the level arrives. So while nothing else has run in that
+transaction, phuttan commits it empty and begins it again at the new level. Once
+a statement has run, the work stays in the transaction and the new level starts
+with the next one, as with Connector/J. Levels other than JDBC's four (1, 2, 4
+and 8) are refused. A read-only connection accepts a level too, and stays read-only.
+
 ## Read-only mode
 
 Open with `:read-only true` and two checks apply:
@@ -244,14 +264,6 @@ the host ports, so nothing binds a fixed port. The ports are written to
 ## Known gaps
 
 - No server-side prepared statements. Parameters are escaped and inlined.
-- `setTransactionIsolation` and `:isolation` are accepted and never sent to the
-  server, for every driver on the jolt-lang/db shim. Reads report 4, REPEATABLE
-  READ, which is InnoDB's default. Tracked in
-  [burinc/jolt#67](https://github.com/burinc/jolt/issues/67), with the upstream
-  fix in [jolt-lang/db#37](https://github.com/jolt-lang/db/pull/37). The fork's
-  `develop` already applies the level for SQLite and PostgreSQL through a
-  `:set-isolation!` registry hook. phuttan doesn't supply that hook yet, so MySQL
-  keeps the record-only behaviour.
 - A jolt-lang/time `DateTimeFormatter` pattern with an optional fraction, such as
   `[.SSSSSS]`, drops the first fraction digit when parsing
   ([burinc/jolt#66](https://github.com/burinc/jolt/issues/66), fixed in

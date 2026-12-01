@@ -29,4 +29,6 @@
   ;; generated keys come from mysql_insert_id, not RETURNING
   :returning?    false
   :read-only?    mysql/read-only?
-  :set-read-only! mysql/set-read-only!})
+  :set-read-only! mysql/set-read-only!
+  :set-isolation! mysql/set-isolation!
+  :get-isolation  mysql/get-isolation})
