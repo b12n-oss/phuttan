@@ -62,7 +62,7 @@ jolt site:serve     # build and serve under /phuttan/, on port 3000 or the one y
 jolt site:clean     # delete _site/
 ```
 
-The site is built by [jlt-commons/docs-engine](https://github.com/jlt-commons/docs-engine) from `docs/guide/*.md` and `docs/site.edn`. The tasks look for the engine at `$JLT_DOCS_ENGINE`, then `~/dev/jlt-commons/docs-engine`, then a sibling `../docs-engine`, and tell you how to clone it if none is there. Everything is served under the `/phuttan/` base path, so open `http://localhost:3000/phuttan/`. `_site/` is generated and gitignored. Publishing is off: Pages isn't enabled, and `.github/workflows/site.yml` runs only by hand.
+The site is built by [jlt-commons/docs-engine](https://github.com/jlt-commons/docs-engine) from `docs/guide/*.md` and `docs/site.edn`. The tasks look for the engine at `$JLT_DOCS_ENGINE`, then `~/dev/jlt-commons/docs-engine`, then a sibling `../docs-engine`, and tell you how to clone it if none is there. Everything is served under the `/phuttan/` base path, so open `http://localhost:3000/phuttan/`. `_site/` is generated and gitignored. `.github/workflows/site.yml` builds and checks the site on every push to `main` and every pull request. Publishing is off: Pages isn't enabled, so nothing is deployed.
 
 Guide pages have no frontmatter. Put links between pages as relative `.md` links, such as `[TLS](tls.md)`, and a ```` ```mermaid ```` fence renders as a diagram.
 
