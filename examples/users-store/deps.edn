@@ -1,0 +1,7 @@
+;; The users-store example: next.jdbc and HoneySQL against MySQL on Jolt,
+;; through phuttan. Run its tests from phuttan's root with
+;; `jolt example:users-store`.
+{:paths ["src"]
+ :deps {io.github.b12n-oss/phuttan {:local/root "../.."}
+        com.github.seancorfield/honeysql {:mvn/version "2.7.1350"}}
+ :aliases {:test {:extra-paths ["test"]}}}

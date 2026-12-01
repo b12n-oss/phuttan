@@ -28,6 +28,9 @@
   checked, and a read-only open is refused under `ANSI_QUOTES`.
 - The extra result sets of a CALL are read and discarded.
 - TLS modes `:full`, `:ca-only` and `:none`, and Aurora guidance.
+- `examples/users-store`: a next.jdbc and HoneySQL users store ported from the
+  JVM (HikariCP and Connector/J), with `jolt example:users-store` running its
+  tests against MySQL 8 and MariaDB 11.
 - Tests: `jolt test` (39 tests, 328 assertions) and `jolt test:db` (39 tests, 346
   assertions against MySQL 8 and MariaDB 11 in docker).
 - Licensed under EPL-2.0.

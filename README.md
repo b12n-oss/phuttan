@@ -250,11 +250,19 @@ from AWS yourself and point `:ssl-ca` at it. `:ca-only` keeps the chain check, s
 the connection is still encrypted and the server still has to be one the bundle
 vouches for.
 
+## Example
+
+[examples/users-store](examples/users-store) is a users store written for
+next.jdbc and HoneySQL against MySQL, ported from the JVM. Its README lists what
+the port changed: the connection pool, RETURNING, transactions and the update
+count. `jolt example:users-store` runs its tests against both containers.
+
 ## Testing
 
 ```sh
 jolt test       # unit tests, no database
 jolt test:db    # starts MySQL 8 and MariaDB 11 in docker, runs the db tests, removes them
+jolt example:users-store   # the same containers, for the users-store example's tests
 ```
 
 `jolt db:up` and `jolt db:down` start and remove the two containers on their own.
@@ -276,6 +284,9 @@ the host ports, so nothing binds a fixed port. The ports are written to
   running alongside phuttan gets them now. phuttan doesn't depend on either one.
   It parses DATETIME text in ISO form, which reads any fraction width, so
   DATETIME(3) and DATETIME(6) both work.
+- An UPDATE's count is the number of rows it changed, which is libmariadb's
+  default. Connector/J counts the rows the WHERE matched, so an UPDATE that
+  sets a column to the value it already has answers 0 here and 1 there.
 - Through JDBC, errors are a `SQLException` with the message only, with no
   `errorCode` or `SQLState`.
 - The clojure.jdbc conformance suite in jolt-lang/db is SQLite-only upstream, so

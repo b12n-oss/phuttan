@@ -71,6 +71,7 @@ A multi-row INSERT gives the first id only, and `insert-multi!` returns one key 
 | Generated keys from a multi-row INSERT | one per row | the first id, one result per statement or chunk |
 | Prepared statements | server-side, optionally | none. Parameters are escaped and inlined |
 | Connection parameters | `useSSL`, `serverTimezone` and many more | a short fixed list, and unknown URI parameters are refused |
+| UPDATE count | rows matched | rows changed, so an UPDATE to the same value counts 0 |
 | Errors through JDBC | `errorCode` and `SQLState` | `SQLException` with the message only |
 | Transaction isolation | sent to the server | sent to the server; a level set after a statement in a transaction starts with the next one |
 
