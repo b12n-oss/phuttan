@@ -1,6 +1,7 @@
 (ns phuttan.types
   "Decodes one text-protocol cell into a Jolt value, by the MySQL type code
-  and charset number of its field. A nil cell is SQL NULL and decodes to nil.")
+  and charset number of its field. A nil cell is SQL NULL and decodes to nil."
+  (:require [clojure.string :as str]))
 
 (def ^:private binary-charset 63)
 
@@ -17,13 +18,21 @@
   (when-let [m (re-matches #"(\d{4})-(\d{2})-(\d{2}).*" s)]
     (or (= "0000" (nth m 1)) (= "00" (nth m 2)) (= "00" (nth m 3)))))
 
-(defn- decode-date [s]
-  (if (zero-date? s) s (java.time.LocalDate/parse s)))
-
-(defn- decode-datetime [s]
+(defn- parse-or-string
+  "Runs parse on s. A zero date, or a date that doesn't exist (2026-02-30,
+  which MySQL can send under ALLOW_INVALID_DATES), stays the string as received
+  so one bad cell doesn't fail the whole row."
+  [parse s]
   (if (zero-date? s)
     s
-    (java.time.LocalDateTime/parse (clojure.string/replace s " " "T"))))
+    (try (parse s)
+         (catch Exception _ s))))
+
+(defn- decode-date [s]
+  (parse-or-string java.time.LocalDate/parse s))
+
+(defn- decode-datetime [s]
+  (parse-or-string #(java.time.LocalDateTime/parse (str/replace % " " "T")) s))
 
 (defn- decode-time
   "LocalTime for a plain hh:mm:ss[.ffffff] under 24 hours. Negative or longer
@@ -55,6 +64,6 @@
       11 (decode-time (text cell))
       16 cell
       (245 247 248) (text cell)
-      (249 250 251 252 253 254) (string-or-bytes charsetnr cell)
+      (15 249 250 251 252 253 254) (string-or-bytes charsetnr cell)
       6 nil
       cell)))

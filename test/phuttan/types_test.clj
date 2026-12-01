@@ -43,3 +43,12 @@
   (is (= [5] (vec (phuttan.types/decode {:type 16 :length 3 :flags 32 :charsetnr 63} (byte-array [5])))))
   (is (nil? (d 3 nil)))
   (is (nil? (d 6 nil))))
+
+(deftest impossible-nonzero-dates-stay-strings
+  (is (= "2026-02-30" (d 10 "2026-02-30")) "ALLOW_INVALID_DATES: a DATE that doesn't exist")
+  (is (= "2026-04-31 10:00:00" (d 12 "2026-04-31 10:00:00")) "DATETIME that doesn't exist")
+  (is (= "2026-04-31 10:00:00" (d 7 "2026-04-31 10:00:00")) "TIMESTAMP that doesn't exist"))
+
+(deftest varchar-follows-the-charset-rule
+  (is (= "b" (d 15 "b" :cs 224)))
+  (is (= [98] (vec (d 15 "b" :cs 63)))))
