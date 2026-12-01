@@ -72,12 +72,15 @@ A multi-row INSERT gives the first id only, and `insert-multi!` returns one key 
 | Prepared statements | server-side, optionally | none. Parameters are escaped and inlined |
 | Connection parameters | `useSSL`, `serverTimezone` and many more | a short fixed list, and unknown URI parameters are refused |
 | Errors through JDBC | `errorCode` and `SQLState` | `SQLException` with the message only |
-| Transaction isolation | sent to the server | accepted and not sent, see Known gaps |
+| Transaction isolation | sent to the server | sent to the server; a level set after a statement in a transaction starts with the next one |
+
+## Transaction isolation
+
+`with-transaction {:isolation ...}`, clojure.jdbc's `:isolation-level` and `setTransactionIsolation` send the level to the server as the session's level, and `getTransactionIsolation` reads `@@transaction_isolation` back, or `@@tx_isolation` on MariaDB before 11.1, which doesn't have the newer name. MySQL fixes a transaction's level when it begins, and the shim has already sent BEGIN by the time clojure.jdbc sets the level. So while nothing else has run in that transaction, phuttan commits it empty and begins it again at the new level. Once a statement has run, the work stays in the transaction and the level starts with the next one, as with Connector/J. Only JDBC's four levels (1, 2, 4 and 8) are accepted. A read-only connection accepts a level as well, and its session stays read-only.
 
 ## Known gaps
 
 - No server-side prepared statements. Parameters are escaped and inlined.
-- `setTransactionIsolation` and `:isolation` are accepted and never sent to the server, for every driver on the jolt-lang/db shim. Reads report 4, REPEATABLE READ, which is InnoDB's default. Tracked in [burinc/jolt#67](https://github.com/burinc/jolt/issues/67), with the upstream fix in [jolt-lang/db#37](https://github.com/jolt-lang/db/pull/37). The fork's `develop` already applies the level for SQLite and PostgreSQL through a `:set-isolation!` registry hook. phuttan doesn't supply that hook yet, so MySQL keeps the record-only behaviour.
 - A jolt-lang/time `DateTimeFormatter` pattern with an optional fraction, such as `[.SSSSSS]`, drops the first fraction digit when parsing ([burinc/jolt#66](https://github.com/burinc/jolt/issues/66), fixed in [jolt-lang/time#40](https://github.com/jolt-lang/time/pull/40)), and prints the brackets when formatting ([burinc/jolt#68](https://github.com/burinc/jolt/issues/68), fixed in [jolt-lang/time#42](https://github.com/jolt-lang/time/pull/42)). The burinc/time `develop` branch that phuttan pins carries both fixes, so code running alongside phuttan gets them now. phuttan doesn't depend on either one. It parses DATETIME text in ISO form, which reads any fraction width, so DATETIME(3) and DATETIME(6) both work.
 - Through JDBC, errors are a `SQLException` with the message only, with no `errorCode` or `SQLState`.
 - The clojure.jdbc conformance suite in jolt-lang/db is SQLite-only upstream, so it hasn't been run against MySQL.

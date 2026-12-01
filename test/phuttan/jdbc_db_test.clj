@@ -146,6 +146,62 @@
              (:transaction_isolation
               (first (nj/execute! (fx/spec s) ["select @@transaction_isolation as transaction_isolation"]))))))))
 
+;; InnoDB's information_schema.innodb_trx is a cache refreshed at most every
+;; 100 ms, so the reads wait past that.
+(defn- trx-level [c]
+  (Thread/sleep 300)
+  (:trx_isolation_level
+   (first (nj/execute! c ["select trx_isolation_level from information_schema.innodb_trx where trx_mysql_thread_id = connection_id()"]))))
+
+(defn- session-level [c]
+  (:l (first (nj/execute! c ["select @@transaction_isolation as l"]))))
+
+(deftest isolation-reaches-the-server
+  (doseq [s fx/servers]
+    (testing (name s)
+      (let [ds (reset-table! s)]
+        (with-open [c (nj/get-connection ds)]
+          (let [raw (jdbc.proto/connection (nj/conn-raw c))]
+            (testing "outside a transaction it sets the session level, and reads come from the server"
+              (.setTransactionIsolation raw 2)
+              (is (= "READ-COMMITTED" (session-level c)))
+              (is (= 2 (.getTransactionIsolation raw)))
+              (nj/execute! c ["set session transaction isolation level serializable"])
+              (is (= 8 (.getTransactionIsolation raw)))
+              (.setTransactionIsolation raw 4))
+            (testing "with-transaction's level applies to that transaction, then the old one comes back"
+              (nj/with-transaction [tx c {:isolation :serializable}]
+                (nj/execute! tx ["select * from pt_j"])
+                (is (= "SERIALIZABLE" (trx-level tx))))
+              (is (= "REPEATABLE-READ" (session-level c)))
+              (nj/with-transaction [tx c {:isolation :read-committed}]
+                (sql/insert! tx :pt_j {:name "rc"})
+                (is (= "READ COMMITTED" (trx-level tx))))
+              (is (= ["rc"] (names c))))
+            (testing "mid-transaction, after a statement, the work isn't committed and the level waits for the next transaction"
+              (is (thrown? Exception
+                           (nj/with-transaction [tx c]
+                             (sql/insert! tx :pt_j {:name "gone"})
+                             (.setTransactionIsolation (jdbc.proto/connection (nj/conn-raw tx)) 8)
+                             (is (= "REPEATABLE READ" (trx-level tx)))
+                             (throw (ex-info "boom" {})))))
+              (is (= ["rc"] (names c)))
+              (.setTransactionIsolation raw 4))
+            (testing "levels outside JDBC's four are refused"
+              (is (thrown? java.sql.SQLException (.setTransactionIsolation raw 0)))
+              (is (thrown? java.sql.SQLException (.setTransactionIsolation raw 3))))))))))
+
+(deftest isolation-on-a-read-only-connection
+  (doseq [s fx/servers]
+    (testing (name s)
+      (reset-table! s)
+      (with-open [c (nj/get-connection (fx/spec s :read-only true))]
+        (nj/with-transaction [tx c {:isolation :read-committed}]
+          (nj/execute! tx ["select * from pt_j"])
+          (is (= "READ COMMITTED" (trx-level tx))))
+        (is (= 1 (:r (first (nj/execute! c ["select @@transaction_read_only as r"]))))
+            "the session stays read-only")))))
+
 (deftest error-hides-password
   (doseq [s fx/servers]
     (testing (name s)
