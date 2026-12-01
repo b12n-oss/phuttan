@@ -160,8 +160,8 @@ label is lower case, `:generated_key`.
 
 `with-transaction {:isolation :serializable}`, clojure.jdbc's `:isolation-level`
 and `setTransactionIsolation` send the level to the server as the session's
-level, and `getTransactionIsolation` reads it back from `@@transaction_isolation`, or
-from `@@tx_isolation` on MariaDB before 11.1.
+level, and `getTransactionIsolation` reads it back from
+`@@transaction_isolation`, or from `@@tx_isolation` on MariaDB before 11.1.
 A level set at the start of a transaction applies to that transaction, and
 clojure.jdbc puts the old one back when it ends:
 

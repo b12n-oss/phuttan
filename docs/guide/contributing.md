@@ -13,7 +13,7 @@ jolt test                       # every *_test.clj except the *_db_test.clj ones
 jolt test phuttan.spec-test     # only the namespaces you name
 ```
 
-These cover the spec parser, the tokenizer, the read-only check, the type decoder and the library loader, none of which needs a server. They end with a line like `SUMMARY: 36 tests, 311 assertions, 0 failures, 0 errors` and exit non-zero on a failure.
+These cover the spec parser, the tokenizer, the read-only check, the type decoder and the library loader, none of which needs a server. They end with a line like `SUMMARY: 39 tests, 328 assertions, 0 failures, 0 errors` and exit non-zero on a failure.
 
 ## Database tests
 
