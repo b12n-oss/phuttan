@@ -256,6 +256,8 @@
        (catch Throwable _ 1)))
    [:pointer :uint] :int :collect-safe))
 
+(def ^:private client-found-rows 2)
+
 (defn- plugin-dir [] (let [d (System/getenv "PHUTTAN_PLUGIN_DIR")] (when-not (str/blank? d) d)))
 
 (defn- option!
@@ -283,8 +285,10 @@
                       (f/mysql_optionsv_ptr m opt-tls-verification-callback verify-callback) host)
     :none (option! "ssl-verify-server-cert" (f/set-int-option! m opt-ssl-verify-server-cert 0) host)
     nil)
+  ;; CLIENT_FOUND_ROWS makes an UPDATE count the rows it matched, not only the
+  ;; ones it changed, which is what Connector/J reports by default
   (let [r (f/with-c-strings [(:host s) (:user s) (:password s) (:dbname s)]
-            (fn [hp up pp dp] (f/mysql_real_connect m hp up pp dp (:port s) ffi/null 0)))]
+            (fn [hp up pp dp] (f/mysql_real_connect m hp up pp dp (:port s) ffi/null client-found-rows)))]
     (when (ffi/null? r)
       (let [msg (f/mysql_error m)
             hint (when (str/includes? msg "could not be loaded")

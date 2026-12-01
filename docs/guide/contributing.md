@@ -31,7 +31,7 @@ jolt db:up                        # start them without running tests
 jolt db:down                      # remove both containers and the files under target/
 ```
 
-`jolt example:users-store` does the same for the [users-store example](https://github.com/b12n-oss/phuttan/tree/main/examples/users-store), whose tests live in its own directory with its own `deps.edn`. Run it when a change could affect how next.jdbc or HoneySQL code behaves against MySQL.
+`jolt example:users-store` starts the same containers for the [users-store example](https://github.com/b12n-oss/phuttan/tree/main/examples/users-store), which keeps its tests and its own `deps.edn` in its directory. Run it when a change might affect how next.jdbc or HoneySQL code behaves against MySQL.
 
 The containers are `phuttan-test-mysql` and `phuttan-test-mariadb`. After `jolt db:down`, `docker ps -a --filter name=phuttan-test` should list nothing. The first start pulls the images and waits for both servers to answer, which takes a minute or so. If a start fails partway, `up` removes what it started before it rethrows.
 
