@@ -35,8 +35,8 @@ Add phuttan to your `deps.edn`:
 ```clojure
 {:deps {io.github.b12n-oss/phuttan
         {:git/url "https://github.com/b12n-oss/phuttan.git"
-         :git/tag "v0.1.0"
-         :git/sha "34b686faaa44f7bec71fbab583697eeeeba5b3aa"}}}
+         :git/tag "v0.1.1"
+         :git/sha "28a8c6497f4062588f6ec24377b25d6e44536233"}}}
 ```
 
 The driver plugs into the driver registry in jolt-lang/db v0.5.1, and phuttan's
