@@ -71,11 +71,10 @@
                     k (if (neg? i) pair (subs pair 0 i))
                     v (if (neg? i) "" (subs pair (inc i)))]
                 (when-not (contains? query-keys k)
-                  ;; the key may hold a misplaced password tail, so only
-                  ;; plain option-looking names are echoed
-                  (sql-error! (if (re-matches #"[a-z][a-z-]{0,30}" k)
-                                (str "Unknown connection parameter " k)
-                                "Unknown connection parameter (name withheld)")
+                  ;; the key may hold a misplaced password tail, so it is never echoed
+                  (sql-error! (str "Unknown connection parameter; accepted: "
+                                   (str/join ", " ["user" "password" "read-only" "ssl-ca" "ssl-verify"
+                                                   "connect-timeout" "read-timeout" "write-timeout"]))
                               {:field :query}))
                 (assoc m (keyword k) (decode v :query)))))
           {}

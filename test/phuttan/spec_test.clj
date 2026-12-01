@@ -62,9 +62,13 @@
     (let [e (thrown bad)]
       (is e bad)
       (is (not (leaks? e "u:pa" "ss@h" "hunter2" "app")) bad)))
-  (is (= "Unknown connection parameter (name withheld)"
-         (ex-message (thrown "mysql://h/app?Bad_Key=1"))))
-  (is (= "Unknown connection parameter bogus" (ex-message (thrown "mysql://h/app?bogus=1"))))
+  (let [msg (str "Unknown connection parameter; accepted: user, password, read-only, ssl-ca, "
+                 "ssl-verify, connect-timeout, read-timeout, write-timeout")]
+    (doseq [bad ["mysql://h/app?Bad_Key=1" "mysql://h/app?bogus=1" "mysql://h/app?hunter-two"]]
+      (is (= msg (ex-message (thrown bad))) bad))
+    (let [e (thrown "mysql://h/app?user=u&password=ab&cd=ef")]
+      (is (= msg (ex-message e)))
+      (is (not (leaks? e "cd" "ef" "ab")))))
   (let [e (thrown "mysql://u:123/x@h")]
     (is e)
     (is (= :uri (:field (ex-data e))))
