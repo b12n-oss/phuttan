@@ -120,17 +120,23 @@
 (defn- vendor-ok? [v]
   (contains? #{"mysql" "mariadb"} (str/lower-case (if (keyword? v) (name v) (str v)))))
 
+(defn- check-no-raw-at!
+  "Refuse a raw @ after the authority: it means an unencoded @, / or ? in the
+  password, and parsing on would send it to the wrong host."
+  [s]
+  (let [ei (count (take-while #(not (contains? #{\/ \?} %)) s))]
+    (when (str/includes? (subs s ei) "@")
+      (sql-error! (str "The connection URI has an @ after the host; percent-encode "
+                       "the user and password (@ is %40)")
+                  {:field :uri}))))
+
 (defn- uri->raw [s]
   (let [s (if (str/starts-with? s "jdbc:") (subs s 5) s)
         rest* (cond (str/starts-with? s "mysql://") (subs s 8)
                     (str/starts-with? s "mariadb://") (subs s 10)
                     :else (sql-error! "Connection URI must start with mysql:// or mariadb://"
                                       {:field :scheme}))]
-    (let [ei (count (take-while #(not (contains? #{\/ \?} %)) rest*))]
-      (when (str/includes? (subs rest* ei) "@")
-        (sql-error! (str "The connection URI has an @ after the host; percent-encode "
-                         "the user and password (@ is %40)")
-                    {:field :uri})))
+    (check-no-raw-at! rest*)
     (parse-rest rest* true)))
 
 (defn- map->raw [m]
@@ -141,7 +147,7 @@
         sub (when-let [sn (:subname m)]
               (when-not (and (string? sn) (str/starts-with? sn "//"))
                 (sql-error! "Invalid subname" {:field :subname}))
-              (parse-rest (subs sn 2) false))
+              (do (check-no-raw-at! (subs sn 2)) (parse-rest (subs sn 2) false)))
         explicit (cond-> (select-keys m [:host :port :user :password :read-only
                                          :ssl-ca :ssl-verify :connect-timeout
                                          :read-timeout :write-timeout])

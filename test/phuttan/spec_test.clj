@@ -81,3 +81,10 @@
       (is (not (leaks? e "123")))))
   (is (every? keyword? [(:field (ex-data (thrown "mysql://u:pw%zz@h")))]))
   (is (= "u@[::1]:3306/db" (phuttan.spec/describe (phuttan.spec/parse "mysql://u@[::1]/db")))))
+
+(deftest fix-round-2
+  (let [e (thrown {:subprotocol "mysql" :subname "//u:123/x@h"})]
+    (is e)
+    (is (= :uri (:field (ex-data e))))
+    (is (not (leaks? e "123" "x@h"))))
+  (is (= "h" (:host (phuttan.spec/parse {:subprotocol "mysql" :subname "//h:3310/app?user=u"})))))
