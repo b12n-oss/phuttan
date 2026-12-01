@@ -33,7 +33,7 @@
           (>= n secs) (throw (ex-info (str "timed out waiting for " what) {}))
           :else (do (Thread/sleep 1000) (recur (inc n))))))
 
-(defn up []
+(defn- up* []
   (fs/create-dirs "target")
   (remove-containers!)
   (sh! "docker" "run" "-d" "--name" "phuttan-test-mysql"
@@ -64,6 +64,14 @@
   (remove-containers!)
   (doseq [f (cons "target/test-db.edn" (cons "target/mysql-ca.pem" (map str (fs/glob "target" "other-ca.*"))))]
     (fs/delete-if-exists f)))
+
+(defn up
+  "up*, and when it fails partway, down before rethrowing so nothing leaks."
+  []
+  (try (up*)
+       (catch Throwable e
+         (down)
+         (throw e))))
 
 (defn -main [& args]
   (case (first args)

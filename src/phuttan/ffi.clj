@@ -15,29 +15,33 @@
 (def ^:private other-paths ["libmariadb.so.3" "libmariadb.so"])
 
 (defonce ^:private loaded-path (atom nil))
+(defonce ^:private load-lock (Object.))
 
 (defn- try-load [path]
   (try (ffi/load-library path) path (catch Throwable _ nil)))
 
-(defn ensure-loaded!
-  "Loads libmariadb once per process and returns the path that loaded.
-  PHUTTAN_LIBMARIADB wins, and when it is set and fails there is no fallback."
-  []
-  (or @loaded-path
-      (let [env (System/getenv "PHUTTAN_LIBMARIADB")
-            _ (when (and env (not (str/blank? env)))
-                (if-let [p (try-load env)]
-                  (reset! loaded-path p)
-                  (throw (ex-info (str "libmariadb did not load from PHUTTAN_LIBMARIADB=" env) {}))))
-            candidates (if (str/starts-with? (str (System/getProperty "os.name")) "Mac")
+(defn- load-first! []
+  (let [env (System/getenv "PHUTTAN_LIBMARIADB")]
+    (if (and env (not (str/blank? env)))
+      (or (try-load env)
+          (throw (ex-info (str "libmariadb did not load from PHUTTAN_LIBMARIADB=" env) {})))
+      (let [candidates (if (str/starts-with? (str (System/getProperty "os.name")) "Mac")
                          mac-paths
                          other-paths)]
-        (or @loaded-path
-            (when-let [p (some try-load candidates)]
-              (reset! loaded-path p))
+        (or (some try-load candidates)
             (throw (ex-info (str "libmariadb not found (tried: " (str/join ", " candidates)
                                  "). Install mariadb-connector-c or set PHUTTAN_LIBMARIADB to its path.")
-                            {}))))))
+                            {})))))))
+
+(defn ensure-loaded!
+  "Loads libmariadb once per process and returns the path that loaded.
+  PHUTTAN_LIBMARIADB wins, and when it is set and fails there is no fallback.
+  Threads that race here see the same path."
+  []
+  (or @loaded-path
+      (locking load-lock
+        (or @loaded-path
+            (reset! loaded-path (load-first!))))))
 
 (ffi/defcfn mysql_init "mysql_init" [:pointer] :pointer)
 (ffi/defcfn mysql_options "mysql_options" [:pointer :int :pointer] :int)
@@ -68,11 +72,15 @@
 
 (defn with-c-strings
   "Calls (apply f ptrs) with a UTF-8 C string pointer for each of strs (nil
-  becomes ffi/null) and frees them afterwards, even when f throws."
+  becomes ffi/null) and frees them afterwards, even when f or an allocation
+  throws."
   [strs f]
-  (let [ptrs (mapv (fn [s] (if (nil? s) ffi/null (ffi/string->ptr s))) strs)]
-    (try (apply f ptrs)
-         (finally (doseq [p ptrs] (when-not (ffi/null? p) (ffi/free p)))))))
+  (let [made (atom [])]
+    (try
+      (doseq [s strs]
+        (swap! made conj (if (nil? s) ffi/null (ffi/string->ptr s))))
+      (apply f @made)
+      (finally (doseq [p @made] (when-not (ffi/null? p) (ffi/free p)))))))
 
 (defn set-string-option! [mysql opt s]
   (with-c-strings [s] (fn [p] (mysql_options mysql opt p))))

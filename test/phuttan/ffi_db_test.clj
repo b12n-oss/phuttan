@@ -8,7 +8,9 @@
 (defn- exec! [m sql]
   (let [bs (.getBytes sql "UTF-8")
         rc (f/with-c-strings [sql] (fn [p] (f/mysql_real_query m p (alength bs))))]
-    (is (zero? rc) (str "query failed: " sql))))
+    (when-not (zero? rc)
+      (throw (ex-info (str "query failed (errno " (f/mysql_errno m) "): " (f/mysql_error m)
+                           ", sql: " sql) {})))))
 
 (defn- connect [server]
   (f/ensure-loaded!)
@@ -31,6 +33,8 @@
           (exec! m "CREATE TABLE f (i INT UNSIGNED, t TINYINT(1), v VARCHAR(10), b BLOB, d DECIMAL(10,2))")
           (exec! m "SELECT * FROM f")
           (let [res (f/mysql_store_result m)]
+            (when (ffi/null? res)
+              (throw (ex-info (str "store_result failed (errno " (f/mysql_errno m) "): " (f/mysql_error m)) {})))
             (try
               (let [fields (mapv (fn [i] (f/read-field res i)) (range (f/mysql_num_fields res)))]
                 (is (= ["i" "t" "v" "b" "d"] (mapv :name fields)))

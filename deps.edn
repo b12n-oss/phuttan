@@ -36,10 +36,10 @@
 
   test:db
   {:doc "Start both containers, run the *_db_test.clj tests, remove the containers (PHUTTAN_KEEP_DB=1 keeps them)"
-   :task (do (shell "jolt" "-A:ci" "-m" "test-db" "up")
-             (try
+   :task (try
+               (shell "jolt" "-A:ci" "-m" "test-db" "up")
                (apply shell {:env (assoc (into {} (System/getenv)) "PHUTTAN_TEST_DB" "target/test-db.edn")}
                       "jolt" "-A:test" "-m" "phuttan.test-runner" "--db" *command-line-args*)
                (finally
                  (when-not (= "1" (System/getenv "PHUTTAN_KEEP_DB"))
-                   (shell "jolt" "-A:ci" "-m" "test-db" "down")))))}}}
+                   (shell "jolt" "-A:ci" "-m" "test-db" "down"))))}}}
