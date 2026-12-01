@@ -56,6 +56,17 @@
                                                    (ffi/read-array cell (ffi/read lens :ulong (* i (ffi/sizeof :ulong))))))))
                                (range n))))))))))
 
+(defn- drain-results!
+  "A CALL can answer several result sets. The first is the caller's, and the
+  rest are read and thrown away, because an unread one leaves the next
+  statement failing with error 2014. A failure in a later result is thrown."
+  [m host]
+  (while (not (zero? (f/mysql_more_results m)))
+    (when-not (zero? (f/mysql_next_result m))
+      (server-error! m host))
+    (let [res (f/mysql_store_result m)]
+      (when-not (ffi/null? res) (f/mysql_free_result res)))))
+
 (defn- run!*
   "Sends the finished SQL string and reads the outcome."
   [h ^String sql-text]
@@ -64,21 +75,23 @@
         bs (.getBytes sql-text "UTF-8")
         rc (f/with-c-strings [bs] (fn [p] (f/mysql_real_query m p (alength bs))))]
     (when-not (zero? rc) (server-error! m host))
-    (let [res (f/mysql_store_result m)]
-      (if (ffi/null? res)
-        (if (zero? (f/mysql_field_count m))
-          (let [n (f/mysql_affected_rows m)]
-            ;; (my_ulonglong)-1 means the statement was an error or a SELECT
-            (when (= n 18446744073709551615N) (server-error! m host))
-            {:labels [] :rows [] :count n :insert-id (f/mysql_insert_id m)})
-          (server-error! m host))
-        (try
-          (let [fields (mapv (fn [i] (f/read-field res i)) (range (f/mysql_num_fields res)))]
-            {:labels (mapv :name fields)
-             :rows (read-cells res fields)
-             :count 0
-             :insert-id 0})
-          (finally (f/mysql_free_result res)))))))
+    (let [res (f/mysql_store_result m)
+          out (if (ffi/null? res)
+                (if (zero? (f/mysql_field_count m))
+                  (let [n (f/mysql_affected_rows m)]
+                    ;; (my_ulonglong)-1 means the statement was an error or a SELECT
+                    (when (= n 18446744073709551615N) (server-error! m host))
+                    {:labels [] :rows [] :count n :insert-id (f/mysql_insert_id m)})
+                  (server-error! m host))
+                (try
+                  (let [fields (mapv (fn [i] (f/read-field res i)) (range (f/mysql_num_fields res)))]
+                    {:labels (mapv :name fields)
+                     :rows (read-cells res fields)
+                     :count 0
+                     :insert-id 0})
+                  (finally (f/mysql_free_result res))))]
+      (drain-results! m host)
+      out)))
 
 (defn- escaper [h]
   (let [m (mysql-ptr h)]

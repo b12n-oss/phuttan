@@ -207,3 +207,18 @@
         (is (= [[0]] (:rows r)))
         (is (> @rounds 20) (str "only " @rounds " rounds")))
       (finally (m/close h)))))
+
+(deftest call-with-result-sets-leaves-the-handle-usable
+  (doseq [s fx/servers]
+    (testing (name s)
+      (let [h (m/connect (fx/spec s))]
+        (try
+          (m/execute-any h "DROP PROCEDURE IF EXISTS pt_p" [])
+          (m/execute-any h "CREATE PROCEDURE pt_p() BEGIN SELECT 1 AS a; SELECT 2 AS b; END" [])
+          (let [r (m/execute-any h "CALL pt_p()" [])]
+            (is (= ["a"] (:labels r)))
+            (is (= [[1]] (:rows r))))
+          (is (= [[3]] (:rows (m/execute-any h "select 3" []))))
+          (finally
+            (try (m/execute-any h "DROP PROCEDURE IF EXISTS pt_p" [])
+                 (finally (m/close h)))))))))

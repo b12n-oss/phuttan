@@ -65,6 +65,9 @@
 (ffi/defcfn mysql_set_character_set "mysql_set_character_set" [:pointer :pointer] :int :blocking)
 (ffi/defcfn mysql_real_query "mysql_real_query" [:pointer :pointer :ulong] :int :blocking)
 (ffi/defcfn mysql_store_result "mysql_store_result" [:pointer] :pointer :blocking)
+;; my_bool is a C char; :uint8 reads it as a number, where :char answers a Character.
+(ffi/defcfn mysql_more_results "mysql_more_results" [:pointer] :uint8)
+(ffi/defcfn mysql_next_result "mysql_next_result" [:pointer] :int :blocking)
 (ffi/defcfn mysql_field_count "mysql_field_count" [:pointer] :uint)
 (ffi/defcfn mysql_num_fields "mysql_num_fields" [:pointer] :uint)
 (ffi/defcfn mysql_fetch_field_direct "mysql_fetch_field_direct" [:pointer :uint] :pointer)
