@@ -121,6 +121,21 @@
   {:doc "Remove the throwaway database containers and their files under target/"
    :task (shell "jolt" "-A:ci" "-m" "test-db" "down")}
 
+  example:users-store
+  {:doc "Start both containers, run examples/users-store's tests against them, remove the containers (PHUTTAN_KEEP_DB=1 keeps them)"
+   :task (try
+               (shell "jolt" "-A:ci" "-m" "test-db" "up")
+               (shell {:dir "examples/users-store"
+                       :env (assoc (into {} (System/getenv))
+                                   "PHUTTAN_TEST_DB" (str (fs/absolutize "target/test-db.edn")))}
+                      "jolt" "-A:test" "-m" "users-store.db-test")
+               (finally
+                 (when-not (= "1" (System/getenv "PHUTTAN_KEEP_DB"))
+                   (try (shell "jolt" "-A:ci" "-m" "test-db" "down")
+                        (catch Throwable d
+                          (binding [*out* *err*]
+                            (println "example:users-store: cleanup also failed:" (ex-message d))))))))}
+
   test:db
   {:doc "Start both containers, run the *_db_test.clj tests, remove the containers (PHUTTAN_KEEP_DB=1 keeps them)"
    :task (try
