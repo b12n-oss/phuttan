@@ -5,9 +5,11 @@
   (:require [clojure.string :as str]
             [phuttan.error :refer [sql-error!]]))
 
-(def ^:private query-keys
-  #{"user" "password" "read-only" "ssl-ca" "ssl-verify"
-    "connect-timeout" "read-timeout" "write-timeout"})
+(def ^:private accepted-keys
+  ["user" "password" "read-only" "ssl-ca" "ssl-verify"
+   "connect-timeout" "read-timeout" "write-timeout"])
+
+(def ^:private query-keys (set accepted-keys))
 
 (defn- hex-val [c]
   (let [i (Character/digit (char c) 16)]
@@ -73,8 +75,7 @@
                 (when-not (contains? query-keys k)
                   ;; the key may hold a misplaced password tail, so it is never echoed
                   (sql-error! (str "Unknown connection parameter; accepted: "
-                                   (str/join ", " ["user" "password" "read-only" "ssl-ca" "ssl-verify"
-                                                   "connect-timeout" "read-timeout" "write-timeout"]))
+                                   (str/join ", " accepted-keys))
                               {:field :query}))
                 (assoc m (keyword k) (decode v :query)))))
           {}
