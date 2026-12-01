@@ -70,13 +70,18 @@
          (not (bad-into? s toks)))))
 
 (defn- skip-explain-options
-  "Drops ANALYZE, EXTENDED, PARTITIONS and FORMAT = x from the front."
+  "Drops ANALYZE, EXTENDED, PARTITIONS, FORMAT = x and INTO @name from the front."
   [s toks]
   (loop [ts toks]
     (let [w (word s (first ts))]
       (cond
         (contains? #{"ANALYZE" "EXTENDED" "PARTITIONS"} w) (recur (rest ts))
         (and (= "FORMAT" w) (= "=" (some->> (second ts) (sql/token-text s)))) (recur (drop 3 ts))
+        (and (= "INTO" w)
+             (= :other (:kind (second ts)))
+             (= "@" (sql/token-text s (second ts)))
+             (contains? #{:word :ident} (:kind (nth ts 2 nil))))
+        (recur (drop 3 ts))
         :else ts))))
 
 (defn- rollback-to? [s toks]
