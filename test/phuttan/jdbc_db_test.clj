@@ -80,6 +80,39 @@
           (is (= [{:one 1}] (nj/with-transaction [tx c] (nj/execute! tx ["select 1 as one"]))))
           (is (true? (.isReadOnly (jdbc.proto/connection (nj/conn-raw c))))))))))
 
+(deftest read-only-transaction-restores-the-writable-connection
+  (doseq [s fx/servers]
+    (testing (name s)
+      (let [ds (reset-table! s)]
+        (with-open [c (nj/get-connection ds)]
+          (is (= 4 (.getTransactionIsolation (jdbc.proto/connection (nj/conn-raw c)))))
+          (is (thrown? java.sql.SQLException
+                       (nj/with-transaction [tx c {:read-only true}]
+                         (nj/execute! tx ["insert into pt_j (name) values ('x')"]))))
+          (is (false? (.isReadOnly (jdbc.proto/connection (nj/conn-raw c)))) "flag off after SQL failure")
+          (is (map? (nj/execute-one! c ["insert into pt_j (name) values ('after-sql')"])))
+          (is (thrown? clojure.lang.ExceptionInfo
+                       (nj/with-transaction [tx c {:read-only true}]
+                         (throw (ex-info "boom" {})))))
+          (is (false? (.isReadOnly (jdbc.proto/connection (nj/conn-raw c)))) "flag off after non-SQL throw")
+          (is (map? (nj/execute-one! c ["insert into pt_j (name) values ('after-throw')"]))))))))
+
+(deftest clojure-jdbc-read-only-atomic-restores
+  (doseq [s fx/servers]
+    (testing (name s)
+      (reset-table! s)
+      (with-open [c (jc/connection (str "jdbc:" (uri s)))]
+        (is (thrown? java.sql.SQLException
+                     (jc/atomic c {:read-only true}
+                       (jc/execute! c ["insert into pt_j (name) values ('x')"]))))
+        (is (false? (.isReadOnly (jdbc.proto/connection c))) "flag off after SQL failure")
+        (is (some? (jc/execute! c ["insert into pt_j (name) values ('after-sql')"])))
+        (is (thrown? clojure.lang.ExceptionInfo
+                     (jc/atomic c {:read-only true}
+                       (throw (ex-info "boom" {})))))
+        (is (false? (.isReadOnly (jdbc.proto/connection c))) "flag off after non-SQL throw")
+        (is (some? (jc/execute! c ["insert into pt_j (name) values ('after-throw')"])))))))
+
 (deftest clojure-jdbc
   (doseq [s fx/servers]
     (testing (name s)
@@ -116,8 +149,36 @@
 (deftest error-hides-password
   (doseq [s fx/servers]
     (testing (name s)
-      (let [e (try (nj/execute! (uri s) ["selec 1"]) nil
-                   (catch java.sql.SQLException e e))]
+      (let [pw (:password (fx/config))
+            e (try (nj/execute! (uri s) ["selec 1"]) nil
+                   (catch java.sql.SQLException e e))
+            msg (when e (ex-message e))
+            names-host? (boolean (and msg (str/includes? msg "127.0.0.1")))
+            has-pw? (boolean (and msg (str/includes? msg pw)))]
         (is (some? e))
-        (is (str/includes? (ex-message e) "127.0.0.1"))
-        (is (not (str/includes? (ex-message e) (:password (fx/config)))))))))
+        (is names-host? "syntax error message names the host")
+        (is (not has-pw?) "syntax error message hides the password")))))
+
+(deftest connect-failure-hides-password
+  (doseq [s fx/servers]
+    (testing (name s)
+      (let [bad (str "mysql://root:wr0ng-p%40ss-XYZ@127.0.0.1:" (get-in (fx/config) [s :port]) "/phuttan")
+            ;; The registry's open-connection does not wrap a driver's connect
+            ;; failure as java.sql.SQLException (the shim wraps only statement
+            ;; errors), so it surfaces as ex-info tagged :jdbc/sql-error. Logged
+            ;; for P4.T2 as a registry gap; tighten to SQLException once fixed.
+            e (try (nj/execute! bad ["select 1"]) nil
+                   (catch Exception e e))
+            msg (when e (ex-message e))
+            tagged? (boolean (and e (or (instance? java.sql.SQLException e)
+                                        (:jdbc/sql-error (ex-data e)))))
+            names-host? (boolean (and msg (str/includes? msg "127.0.0.1")))
+            has-decoded? (boolean (and msg (str/includes? msg "wr0ng-p@ss-XYZ")))
+            has-encoded? (boolean (and msg (str/includes? msg "wr0ng-p%40ss-XYZ")))
+            has-frag? (boolean (and msg (str/includes? msg "wr0ng")))]
+        (is (some? e) "bad password throws")
+        (is tagged? "failure is an SQL error")
+        (is names-host? "connect failure names the host")
+        (is (not has-decoded?) "decoded password absent")
+        (is (not has-encoded?) "encoded password absent")
+        (is (not has-frag?) "no password fragment")))))
