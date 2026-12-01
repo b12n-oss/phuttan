@@ -61,6 +61,12 @@
 ;; binding crashes on macOS arm64.
 (ffi/defcfn mysql_optionsv_ptr "mysql_optionsv" [:pointer :int :& :pointer] :int)
 (ffi/defcfn ma_pvio_tls_verify_server_cert "ma_pvio_tls_verify_server_cert" [:pointer :uint] :int)
+
+(defn tls-verify-exported?
+  "Does the loaded libmariadb export ma_pvio_tls_verify_server_cert? Ubuntu
+  26.04's build doesn't, and :ca-only's callback needs it."
+  []
+  (some? (ffi/find-symbol "ma_pvio_tls_verify_server_cert")))
 (ffi/defcfn mariadb_get_info "mariadb_get_info" [:pointer :int :pointer] :int)
 (ffi/defcfn mysql_real_connect "mysql_real_connect"
   [:pointer :pointer :pointer :pointer :pointer :uint :pointer :ulong] :pointer :blocking)

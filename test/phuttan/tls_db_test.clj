@@ -24,9 +24,13 @@
                                       (catch clojure.lang.ExceptionInfo e e)))))]
     (is (ok? {}) ":full with no CA connects over TLS on 127.0.0.1")
     (is (ok? {:ssl-ca mysql-ca}) ":full with the server's CA")
-    (is (ok? {:ssl-ca mysql-ca :ssl-verify :ca-only}) ":ca-only with the server's CA (callback says yes)")
     (is (= 2026 (errno {:ssl-ca other-ca})) ":full refuses an unrelated CA")
-    (is (= 2026 (errno {:ssl-ca other-ca :ssl-verify :ca-only})) ":ca-only still checks the chain")
+    (if (f/tls-verify-exported?)
+      (do (is (ok? {:ssl-ca mysql-ca :ssl-verify :ca-only}) ":ca-only with the server's CA (callback says yes)")
+          (is (= 2026 (errno {:ssl-ca other-ca :ssl-verify :ca-only})) ":ca-only still checks the chain"))
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"ca-only isn't available"
+                            (ok? {:ssl-ca mysql-ca :ssl-verify :ca-only}))
+          ":ca-only is refused when the library can't run its callback"))
     (is (ok? {:ssl-ca other-ca :ssl-verify :none}) ":none skips verification even with a CA, as documented")))
 
 (def ^:private silent-listener
@@ -64,7 +68,7 @@
   (let [cfg (db-fixture/config)
         r (process/shell {:out :string :err :string :continue true
                           :env (assoc (into {} (System/getenv))
-                                    "PHUTTAN_PLUGIN_DIR" "/nonexistent-plugins")}
+                                      "PHUTTAN_PLUGIN_DIR" "/nonexistent-plugins")}
                          "jolt" "-A:test" "-e"
                          "(require 'phuttan.mysql 'phuttan.db-fixture) (phuttan.mysql/connect (phuttan.db-fixture/spec :mysql))")
         out (str (:out r) (:err r))]

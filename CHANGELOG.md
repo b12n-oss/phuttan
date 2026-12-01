@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- `:ssl-verify :full`, the default, now requires TLS and checks the server's
+  certificate on every libmariadb build. phuttan used to rely on the library's
+  defaults, and Ubuntu 26.04's `libmariadb3` ships with both off, so 0.1.0
+  there connected in plain text, or accepted a certificate from any CA.
+- `:ssl-verify :ca-only` is refused before connecting when libmariadb doesn't
+  export `ma_pvio_tls_verify_server_cert`, as Ubuntu 26.04's doesn't. It used to
+  fail partway through the handshake with "Lost connection to server".
+- The tests run in CI on every push to `main` and every pull request:
+  `jolt test`, `jolt test:db` and the users-store example, against Ubuntu's
+  `libmariadb3`.
+
 ## 0.1.0 (2026-12-02)
 
 - jolt-lang/db is pinned to the v0.5.1 release and jolt-lang/time to v0.0.20,

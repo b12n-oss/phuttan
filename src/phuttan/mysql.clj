@@ -15,7 +15,7 @@
 (def ^:private handle-tag :phuttan/handle)
 
 (clojure.core/__register-class-methods! handle-tag
-  {"toString" (fn [self] (str "phuttan.mysql[" (jolt.host/ref-get self :desc) "]"))})
+                                        {"toString" (fn [self] (str "phuttan.mysql[" (jolt.host/ref-get self :desc) "]"))})
 
 (defn- get* [h k] (jolt.host/ref-get h k))
 (defn- put! [h k v] (jolt.host/ref-put! h k v))
@@ -240,6 +240,7 @@
 (def ^:private opt-ssl-verify-server-cert 21)
 (def ^:private opt-plugin-dir 22)
 (def ^:private opt-ssl-ca 27)
+(def ^:private opt-ssl-enforce 38)
 (def ^:private opt-tls-verification-callback 7031)
 (def ^:private tls-verify-host 2)
 
@@ -268,6 +269,10 @@
     (error/sql-error! (str "could not set MySQL option " what) {:host host}))
   nil)
 
+(defn- require-verified-tls! [m host]
+  (option! "ssl-enforce" (f/set-int-option! m opt-ssl-enforce 1) host)
+  (option! "ssl-verify-server-cert" (f/set-int-option! m opt-ssl-verify-server-cert 1) host))
+
 (defn- connect-session! [m s host desc]
   ;; A silent reconnect would start a fresh session and drop its READ ONLY.
   (option! "reconnect" (f/set-int-option! m mysql-opt-reconnect 0) host)
@@ -280,11 +285,19 @@
     (option! "write-timeout" (f/set-int-option! m opt-write-timeout (:write-timeout s)) host))
   (when (:ssl-ca s)
     (option! "ssl-ca" (f/set-string-option! m opt-ssl-ca (:ssl-ca s)) host))
+  ;; :full and :ca-only set TLS and the certificate check explicitly, because
+  ;; a libmariadb build chooses its own defaults: Ubuntu 26.04's leaves both
+  ;; off, so a connection could otherwise go out in plain text.
   (case (:ssl-verify s)
-    :ca-only (option! "tls-verification-callback"
-                      (f/mysql_optionsv_ptr m opt-tls-verification-callback verify-callback) host)
-    :none (option! "ssl-verify-server-cert" (f/set-int-option! m opt-ssl-verify-server-cert 0) host)
-    nil)
+    :full (require-verified-tls! m host)
+    :ca-only (do (when-not (f/tls-verify-exported?)
+                   (error/sql-error! (str "ssl-verify ca-only isn't available with this libmariadb build,"
+                                          " which doesn't export ma_pvio_tls_verify_server_cert")
+                                     {:host host}))
+                 (require-verified-tls! m host)
+                 (option! "tls-verification-callback"
+                          (f/mysql_optionsv_ptr m opt-tls-verification-callback verify-callback) host))
+    :none (option! "ssl-verify-server-cert" (f/set-int-option! m opt-ssl-verify-server-cert 0) host))
   ;; CLIENT_FOUND_ROWS makes an UPDATE count the rows it matched, not only the
   ;; ones it changed, which is what Connector/J reports by default
   (let [r (f/with-c-strings [(:host s) (:user s) (:password s) (:dbname s)]
