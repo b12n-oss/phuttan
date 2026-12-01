@@ -1,0 +1,44 @@
+name: Test
+
+# Runs the unit tests, then the database tests and the users-store example
+# against throwaway MySQL 8 and MariaDB 11 containers, the same tasks as a
+# local run. Docker picks the host ports, so nothing binds a fixed one.
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  JOLT_VERSION: "0.8.32"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: jlt-commons/setup-jolt@v1
+        with:
+          version: ${{ env.JOLT_VERSION }}
+
+      - name: Install libmariadb
+        run: sudo apt-get update -q && sudo apt-get install -y -q libmariadb3
+
+      - name: Unit tests
+        run: jolt test
+
+      - name: Database tests (MySQL 8 and MariaDB 11)
+        run: jolt test:db
+
+      - name: users-store example
+        run: jolt example:users-store
+
+      - name: Containers are gone
+        if: always()
+        run: test -z "$(docker ps -aq --filter name=phuttan-test)"
