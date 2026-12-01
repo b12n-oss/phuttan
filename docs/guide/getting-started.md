@@ -30,7 +30,8 @@ The driver plugs into the driver registry that jolt-lang/db has had since v0.5.1
 ```clojure
 {:deps {io.github.b12n-oss/phuttan
         {:git/url "https://github.com/b12n-oss/phuttan.git"
-         :git/sha "<a commit sha>"}}}
+         :git/tag "v0.1.0"
+         :git/sha "34b686faaa44f7bec71fbab583697eeeeba5b3aa"}}}
 ```
 
 To work against a phuttan checkout, such as while you change phuttan itself, point at the directory instead:
