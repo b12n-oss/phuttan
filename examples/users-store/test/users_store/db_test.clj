@@ -61,7 +61,7 @@
         (is (nil? (db/find-user-by-id ds 999999)))
         (is (nil? (db/find-user-by-email ds "nobody@example.com")))))))
 
-(deftest a-duplicate-email-writes-nothing
+(deftest a-duplicate-email-is-refused
   (doseq [s servers]
     (testing (name s)
       (let [ds (fresh s)]
@@ -78,6 +78,9 @@
         (is (= "Annie" (:name (db/update-user! ds id {:name "Annie"})))
             "an update that changes nothing still answers the row")
         (is (= "admin" (:role (db/update-user! ds id {:role "admin"}))))
+        (let [moved (db/update-user! ds id {:id (+ id 100)})]
+          (is (= (+ id 100) (:id moved)) "an :id change reads back by the new id")
+          (db/update-user! ds (+ id 100) {:id id}))
         (is (nil? (db/update-user! ds 999999 {:name "x"})))
         (is (= 1 (:next.jdbc/update-count (db/delete-user! ds id))))
         (is (nil? (db/find-user-by-id ds id)))

@@ -31,7 +31,7 @@
 - `examples/users-store`: a next.jdbc and HoneySQL users store ported from the
   JVM (HikariCP and Connector/J), with `jolt example:users-store` running its
   tests against MySQL 8 and MariaDB 11.
-- Tests: `jolt test` (39 tests, 328 assertions) and `jolt test:db` (39 tests, 346
+- Tests: `jolt test` (39 tests, 328 assertions) and `jolt test:db` (40 tests, 350
   assertions against MySQL 8 and MariaDB 11 in docker).
 - Licensed under EPL-2.0.
 - Project started: name, README.

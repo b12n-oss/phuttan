@@ -135,6 +135,15 @@
       (with-open [c (java.sql.DriverManager/getConnection (str "jdbc:" (uri s)))]
         (is (instance? java.sql.Connection c))))))
 
+(deftest update-count-is-rows-changed
+  (doseq [s fx/servers]
+    (testing (name s)
+      (let [ds (reset-table! s)]
+        (sql/insert! ds :pt_j {:name "same"})
+        (is (= 0 (:next.jdbc/update-count (nj/execute-one! ds ["update pt_j set name = 'same'"])))
+            "a row already holding the value isn't counted")
+        (is (= 1 (:next.jdbc/update-count (nj/execute-one! ds ["update pt_j set name = 'new'"]))))))))
+
 (deftest class-names-registered
   (doseq [n ["com.mysql.cj.jdbc.Driver" "com.mysql.jdbc.Driver" "org.mariadb.jdbc.Driver"]]
     (is (some? (Class/forName n)))))

@@ -45,15 +45,16 @@
 
 (defn update-user!
   "Update user by ID and answer the updated row, or nil when there's no such
-  user. The row is read back in the same transaction, in place of RETURNING *.
-  The update count isn't used to tell whether the user exists, because MySQL
-  counts only rows whose values changed."
+  user. The row is read back in the same transaction, in place of RETURNING *,
+  by the new :id when updates changes it. The update count isn't used to tell
+  whether the user exists, because libmariadb counts only rows whose values
+  changed."
   [datasource user-id updates]
   (jdbc/with-transaction [tx datasource]
     (jdbc/execute-one! tx (sql/format {:update :users
                                        :set updates
                                        :where [:= :id user-id]}))
-    (find-user-by-id tx user-id)))
+    (find-user-by-id tx (get updates :id user-id))))
 
 (defn delete-user!
   "Delete user by ID"

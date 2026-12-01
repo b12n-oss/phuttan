@@ -32,10 +32,17 @@ and libmariadb, like phuttan's own `jolt test:db`.
   transaction. Here `create-user!` and `update-user!`, which write and then
   read, use `with-transaction`. The other calls run in autocommit mode.
 - **The update count.** `update-user!` doesn't use the count to tell whether
-  the user exists, because MySQL counts only rows whose values changed. An
-  update that sets a name to the name it already has answers 0.
+  the user exists. libmariadb counts only rows whose values changed, so an
+  update that sets a name to the name it already has answers 0. Connector/J
+  counts the rows matched and would answer 1.
+- **Result shapes.** On Jolt, next.jdbc always answers unqualified, lower-cased
+  keys, and `rs/as-unqualified-lower-maps` is kept only as a marker. The JVM
+  `create-user!` and `update-user!` used the default builder and answered
+  `:users/id`-style keys. Here they answer `:id`, `:email`, `:created_at` and so
+  on. TIMESTAMP and DATETIME columns read as `java.time.LocalDateTime`, where
+  Connector/J gives `java.sql.Timestamp`.
 
-Everything else, the HoneySQL maps, `rs/as-unqualified-lower-maps` and the
-`execute!`/`execute-one!` calls, is the same code. HoneySQL 2.7.1350 loads on
+Everything else, the HoneySQL maps and the `execute!`/`execute-one!` calls, is
+the same code. HoneySQL 2.7.1350 loads on
 Jolt as is, because phuttan brings jolt-lang/time, which supplies the
 `java.util.Locale` HoneySQL needs.
