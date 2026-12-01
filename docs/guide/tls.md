@@ -47,6 +47,8 @@ Open Aurora MySQL like this, with the cluster endpoint, database, user and passw
 
 Download the RDS global certificate bundle from AWS yourself and point `:ssl-ca` at it. phuttan doesn't ship it. `:ca-only` keeps the chain check, so the connection is encrypted and the server still has to be one the bundle vouches for. The hostname check is the part skipped.
 
+On a libmariadb that refuses `:ca-only`, such as Ubuntu 26.04's, connect by the cluster endpoint name AWS gives you, which the RDS certificate covers, and leave `:ssl-verify` at `:full`. `:ca-only` is only needed when you connect through a name of your own, such as a DNS alias that points at the endpoint.
+
 The same map as a URI, with the CA path percent-encoded where needed:
 
 ```
