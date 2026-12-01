@@ -29,8 +29,11 @@ environment variables override the search:
   life of the process.
 
 The driver plugs into a driver registry that jolt-lang/db doesn't have yet. Until
-that merges, `deps.edn` points at a local checkout of the registry branch at
-`../../jolt-lang/db-registry`, so a clone needs that directory next to it.
+it's accepted upstream, `deps.edn` pins jolt-lang/db to the `develop` branch of the
+fork [burinc/db](https://github.com/burinc/db/tree/develop), which is upstream
+`main` plus the registry. A clone builds with nothing else checked out. To work on
+the registry itself, point the dependency at a local checkout with a `:local/root`
+override.
 
 ## Usage
 
@@ -235,15 +238,28 @@ the host ports, so nothing binds a fixed port. The ports are written to
 - No server-side prepared statements. Parameters are escaped and inlined.
 - `setTransactionIsolation` and `:isolation` are accepted and never sent to the
   server, for every driver on the jolt-lang/db shim. Reads report 4, REPEATABLE
-  READ, which is InnoDB's default.
+  READ, which is InnoDB's default. Tracked in
+  [burinc/jolt#67](https://github.com/burinc/jolt/issues/67), with the upstream
+  fix in [jolt-lang/db#37](https://github.com/jolt-lang/db/pull/37). The fork's
+  `develop` already applies the level for SQLite and PostgreSQL through a
+  `:set-isolation!` registry hook. phuttan doesn't supply that hook yet, so MySQL
+  keeps the record-only behaviour.
 - A jolt-lang/time `DateTimeFormatter` pattern with an optional fraction, such as
-  `[.SSSSSS]`, drops the first fraction digit. phuttan parses the ISO form instead.
+  `[.SSSSSS]`, drops the first fraction digit when parsing
+  ([burinc/jolt#66](https://github.com/burinc/jolt/issues/66), fixed in
+  [jolt-lang/time#40](https://github.com/jolt-lang/time/pull/40)), and prints the
+  brackets when formatting
+  ([burinc/jolt#68](https://github.com/burinc/jolt/issues/68), fixed in
+  [jolt-lang/time#42](https://github.com/jolt-lang/time/pull/42)). phuttan doesn't
+  depend on either fix. It parses DATETIME text in ISO form, which reads any
+  fraction width, so DATETIME(3) and DATETIME(6) both work.
 - Through JDBC, errors are a `SQLException` with the message only, with no
   `errorCode` or `SQLState`.
 - The clojure.jdbc conformance suite in jolt-lang/db is SQLite-only upstream, so
   it hasn't been run against MySQL.
-- The `:mysql` driver registry lives on a branch of jolt-lang/db that hasn't been
-  proposed upstream.
+- The `:mysql` driver registry lives on the fork's `develop` branch and hasn't been
+  proposed to jolt-lang/db yet. It's described in
+  [burinc/jolt#43](https://github.com/burinc/jolt/issues/43).
 
 ## License
 
