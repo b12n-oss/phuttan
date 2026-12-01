@@ -54,11 +54,19 @@
             (reset! loaded-path (load-first!))))))
 
 (ffi/defcfn mysql_init "mysql_init" [:pointer] :pointer)
+;; Connector/C's package version as a number: 30411 for 3.4.11.
+(ffi/defcfn mysql_get_client_version "mysql_get_client_version" [] :ulong)
 (ffi/defcfn mysql_options "mysql_options" [:pointer :int :pointer] :int)
 ;; mysql_optionsv is variadic, so it needs the declared tail: a fixed-arity
 ;; binding crashes on macOS arm64.
 (ffi/defcfn mysql_optionsv_ptr "mysql_optionsv" [:pointer :int :& :pointer] :int)
 (ffi/defcfn ma_pvio_tls_verify_server_cert "ma_pvio_tls_verify_server_cert" [:pointer :uint] :int)
+
+(defn tls-verify-exported?
+  "Does the loaded libmariadb export ma_pvio_tls_verify_server_cert? Ubuntu
+  26.04's build doesn't, and :ca-only's callback needs it."
+  []
+  (some? (ffi/find-symbol "ma_pvio_tls_verify_server_cert")))
 (ffi/defcfn mariadb_get_info "mariadb_get_info" [:pointer :int :pointer] :int)
 (ffi/defcfn mysql_real_connect "mysql_real_connect"
   [:pointer :pointer :pointer :pointer :pointer :uint :pointer :ulong] :pointer :blocking)

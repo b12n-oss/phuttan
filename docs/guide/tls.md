@@ -12,6 +12,8 @@
 
 This is the default. For a remote host, libmariadb checks the certificate chain and the hostname. For `127.0.0.1` it skips the hostname check, and it skips the chain check as well unless you gave `:ssl-ca`. That keeps a local development server with a self-signed certificate usable, and as soon as you supply a CA the chain is verified against it.
 
+phuttan turns on libmariadb's TLS requirement and certificate check itself instead of relying on the library's defaults, because a build can ship with both off. Ubuntu 26.04's `libmariadb3` does, and without these settings it would connect in plain text. A server that doesn't offer TLS is refused.
+
 ```clojure
 {:dbtype "mysql" :host "db.example.com" :dbname "app"
  :user "app" :password "secret"
@@ -23,6 +25,8 @@ This is the default. For a remote host, libmariadb checks the certificate chain 
 `:ca-only` needs `:ssl-ca`, and without it the connection spec is refused with "ssl-verify ca-only needs ssl-ca". It checks the chain and the validity period and skips only the hostname match. Use it when a server's certificate is signed by a CA you trust but doesn't carry the name you connect by.
 
 Under the hood phuttan installs a verification callback that calls libmariadb's own check with the hostname bit cleared, so nothing about the chain is weakened. A CA that didn't sign the server's certificate still fails, with an error like `TLS/SSL error: self-signed certificate in certificate chain`.
+
+The callback needs libmariadb to export `ma_pvio_tls_verify_server_cert`. Homebrew's build does, but Ubuntu 26.04's doesn't, and there phuttan refuses `:ca-only` before connecting with "ssl-verify ca-only isn't available with this libmariadb build". Use `:full` with `:ssl-ca` instead when the certificate carries the name you connect by.
 
 ## :none
 

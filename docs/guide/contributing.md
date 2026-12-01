@@ -13,7 +13,7 @@ jolt test                       # every *_test.clj except the *_db_test.clj ones
 jolt test phuttan.spec-test     # only the namespaces you name
 ```
 
-These cover the spec parser, the tokenizer, the read-only check, the type decoder and the library loader, none of which needs a server. They end with a line like `SUMMARY: 39 tests, 328 assertions, 0 failures, 0 errors` and exit non-zero on a failure.
+These cover the spec parser, the tokenizer, the read-only check, the type decoder and the library loader, none of which needs a server. They end with a line like `SUMMARY: 43 tests, 339 assertions, 0 failures, 0 errors` and exit non-zero on a failure.
 
 ## Database tests
 
@@ -42,6 +42,8 @@ PHUTTAN_TEST_DB=target/test-db.edn jolt -A:test -m phuttan.test-runner --db phut
 ```
 
 Never point a test at a real database. Development and write tests go to the throwaway containers.
+
+`.github/workflows/test.yml` runs `jolt test`, `jolt test:db` and `jolt example:users-store` on every push to `main` and every pull request, on Ubuntu with Ubuntu's own `libmariadb3`. That build has different TLS defaults from Homebrew's, so a pass on a Mac doesn't always mean a pass in CI.
 
 ## Code metrics
 
