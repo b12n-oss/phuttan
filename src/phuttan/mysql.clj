@@ -1,0 +1,302 @@
+(ns phuttan.mysql
+  "The core of the driver: connect, close, execute and batch over libmariadb's
+  text protocol. A handle is a tagged table holding the MYSQL pointer and the
+  session facts the callers need. Nothing here prints a password, a URI or a
+  spec map."
+  (:require [clojure.string :as str]
+            [jolt.ffi :as ffi]
+            [phuttan.error :as error]
+            [phuttan.ffi :as f]
+            [phuttan.read-only :as read-only]
+            [phuttan.spec :as spec]
+            [phuttan.sql :as sql]
+            [phuttan.types :as types]))
+
+(def ^:private handle-tag :phuttan/handle)
+
+(clojure.core/__register-class-methods! handle-tag
+  {"toString" (fn [self] (str "phuttan.mysql[" (jolt.host/ref-get self :desc) "]"))})
+
+(defn- get* [h k] (jolt.host/ref-get h k))
+(defn- put! [h k v] (jolt.host/ref-put! h k v))
+
+(defn- mysql-ptr
+  "The MYSQL pointer of an open handle."
+  [h]
+  (when (get* h :closed)
+    (error/sql-error! "The MySQL connection is closed" {:host (get* h :host)}))
+  (get* h :mysql))
+
+(defn- mysql-failure!
+  "Throws the error m is holding: errno, SQLSTATE and message, naming host."
+  [m host prefix]
+  (error/sql-error! (str prefix (f/mysql_error m))
+                    {:errno (f/mysql_errno m) :sqlstate (f/mysql_sqlstate m) :host host}))
+
+(defn- server-error! [m host]
+  (error/sql-error! (str "MySQL error " (f/mysql_errno m) " (" (f/mysql_sqlstate m) ") on " host
+                         ": " (f/mysql_error m))
+                    {:errno (f/mysql_errno m) :sqlstate (f/mysql_sqlstate m) :host host}))
+
+(defn- read-cells [res fields]
+  (let [n (count fields)
+        ps (ffi/sizeof :pointer)]
+    (loop [acc []]
+      (let [row (f/mysql_fetch_row res)]
+        (if (ffi/null? row)
+          acc
+          (let [lens (f/mysql_fetch_lengths res)]
+            (when (ffi/null? lens)
+              (error/sql-error! "mysql_fetch_lengths returned NULL" {}))
+            (recur (conj acc
+                         (mapv (fn [i]
+                                 (let [cell (ffi/read row :pointer (* i ps))]
+                                   (types/decode (nth fields i)
+                                                 (when-not (ffi/null? cell)
+                                                   (ffi/read-array cell (ffi/read lens :ulong (* i (ffi/sizeof :ulong))))))))
+                               (range n))))))))))
+
+(defn- drain-results!
+  "A CALL can answer several result sets. The first is the caller's, and the
+  rest are read and thrown away, because an unread one leaves the next
+  statement failing with error 2014. A failure in a later result is thrown."
+  [m host]
+  (while (not (zero? (f/mysql_more_results m)))
+    (when-not (zero? (f/mysql_next_result m))
+      (server-error! m host))
+    (let [res (f/mysql_store_result m)]
+      (when-not (ffi/null? res) (f/mysql_free_result res)))))
+
+(defn- run!*
+  "Sends the finished SQL string and reads the outcome."
+  [h ^String sql-text]
+  (let [m (mysql-ptr h)
+        host (get* h :host)
+        bs (.getBytes sql-text "UTF-8")
+        rc (f/with-c-strings [bs] (fn [p] (f/mysql_real_query m p (alength bs))))]
+    (when-not (zero? rc) (server-error! m host))
+    (let [res (f/mysql_store_result m)
+          out (if (ffi/null? res)
+                (if (zero? (f/mysql_field_count m))
+                  (let [n (f/mysql_affected_rows m)]
+                    ;; (my_ulonglong)-1 means the statement was an error or a SELECT
+                    (when (= n 18446744073709551615N) (server-error! m host))
+                    {:labels [] :rows [] :count n :insert-id (f/mysql_insert_id m)})
+                  (server-error! m host))
+                (try
+                  (let [fields (mapv (fn [i] (f/read-field res i)) (range (f/mysql_num_fields res)))]
+                    {:labels (mapv :name fields)
+                     :rows (read-cells res fields)
+                     :count 0
+                     :insert-id 0})
+                  (finally (f/mysql_free_result res))))]
+      (drain-results! m host)
+      out)))
+
+(defn- escaper [h]
+  (let [m (mysql-ptr h)]
+    (fn [^String s]
+      (let [bs (.getBytes s "UTF-8")
+            len (alength bs)
+            out (ffi/alloc (inc (* 2 len)))]
+        (try
+          (let [n (f/with-c-strings [bs]
+                    (fn [from] (f/mysql_real_escape_string m out from len)))]
+            (when (or (neg? n) (= n 18446744073709551615N))
+              (error/sql-error! "mysql_real_escape_string failed" {}))
+            (String. (ffi/read-array out n) "UTF-8"))
+          (finally (ffi/free out)))))))
+
+(def ^:private no-backslash-escapes 512)
+
+(defn- backslash-escapes?
+  "False while the session has NO_BACKSLASH_ESCAPES. libmariadb refreshes
+  server_status after every statement, and mysql_real_escape_string reads the
+  same flag."
+  [m]
+  (zero? (bit-and (f/server-status m) no-backslash-escapes)))
+
+(defn execute-any
+  "Runs sql with params inlined. Answers {:labels :rows :count :insert-id}."
+  [h sql-text params]
+  (let [m (mysql-ptr h)
+        backslash? (backslash-escapes? m)
+        text (sql/inline sql-text params {:escape (escaper h)
+                                          :backslash-escapes? backslash?})]
+    (when (get* h :client-check)
+      (read-only/check! text backslash?))
+    (run!* h text)))
+
+(defn- run-internal!
+  "Runs a statement of the driver's own, skipping the client read-only check."
+  [h sql-text]
+  (run!* h sql-text))
+
+(defn read-only?
+  "True when the connection was opened with :read-only true."
+  [h]
+  (boolean (get* h :read-only)))
+
+(defn set-read-only!
+  "On a connection opened read-only, true does nothing and false throws. On a
+  writable one it turns the client check on or off; the server session is
+  untouched."
+  [h on?]
+  (if (get* h :read-only)
+    (when-not on?
+      (error/sql-error! "this connection was opened with :read-only true and stays read-only"
+                        {:host (get* h :host)}))
+    (put! h :client-check (boolean on?)))
+  nil)
+
+(defn query-raw [h sql-text params]
+  (select-keys (execute-any h sql-text params) [:labels :rows]))
+
+(defn update! [h sql-text params]
+  (:count (execute-any h sql-text params)))
+
+(defn execute-batch
+  "Runs sql once per group of params, in one transaction unless the session is
+  already inside one. Answers one result map per group."
+  [h sql-text groups]
+  (let [m (mysql-ptr h)
+        own? (zero? (bit-and (f/server-status m) 1))]
+    (when own? (run!* h "BEGIN"))
+    (try
+      (let [rs (mapv (fn [g] (execute-any h sql-text g)) groups)]
+        (when own? (run!* h "COMMIT"))
+        rs)
+      (catch Throwable e
+        (when own?
+          (try (run!* h "ROLLBACK") (catch Throwable _ nil)))
+        (throw e)))))
+
+(defn max-params [_h] 65535)
+
+(defn close
+  "Closes the connection. Calling it again does nothing."
+  [h]
+  (when-not (get* h :closed)
+    (put! h :closed true)
+    (f/mysql_close (get* h :mysql)))
+  nil)
+
+(def ^:private mysql-opt-reconnect 20)
+(def ^:private opt-connect-timeout 0)
+(def ^:private opt-read-timeout 11)
+(def ^:private opt-write-timeout 12)
+(def ^:private opt-ssl-verify-server-cert 21)
+(def ^:private opt-plugin-dir 22)
+(def ^:private opt-ssl-ca 27)
+(def ^:private opt-tls-verification-callback 7031)
+(def ^:private tls-verify-host 2)
+
+;; Made once per process and kept here so it is never collected. It runs inside
+;; the :blocking mysql_real_connect, so it is :collect-safe. libmariadb's own
+;; check is called with the HOST bit cleared: the chain and the validity period
+;; still count, only the hostname match is dropped. Nothing may throw out of a
+;; C callback, so any throwable answers 1 (failure).
+(defonce ^:private verify-callback
+  (ffi/foreign-callable
+   (fn [ctls flags]
+     (try
+       (f/ma_pvio_tls_verify_server_cert ctls (bit-and flags (bit-not tls-verify-host)))
+       (catch Throwable _ 1)))
+   [:pointer :uint] :int :collect-safe))
+
+(defn- plugin-dir [] (let [d (System/getenv "PHUTTAN_PLUGIN_DIR")] (when-not (str/blank? d) d)))
+
+(defn- option!
+  "Throws when rc, the answer of a mysql_options call, is nonzero. Names the
+  option, never its value. The caller (connect) closes the handle on a throw."
+  [what rc host]
+  (when-not (zero? rc)
+    (error/sql-error! (str "could not set MySQL option " what) {:host host}))
+  nil)
+
+(defn- connect-session! [m s host desc]
+  ;; A silent reconnect would start a fresh session and drop its READ ONLY.
+  (option! "reconnect" (f/set-int-option! m mysql-opt-reconnect 0) host)
+  (when-let [dir (plugin-dir)]
+    (option! "plugin-dir" (f/set-string-option! m opt-plugin-dir dir) host))
+  (option! "connect-timeout" (f/set-int-option! m opt-connect-timeout (or (:connect-timeout s) 10)) host)
+  (when (:read-timeout s)
+    (option! "read-timeout" (f/set-int-option! m opt-read-timeout (:read-timeout s)) host))
+  (when (:write-timeout s)
+    (option! "write-timeout" (f/set-int-option! m opt-write-timeout (:write-timeout s)) host))
+  (when (:ssl-ca s)
+    (option! "ssl-ca" (f/set-string-option! m opt-ssl-ca (:ssl-ca s)) host))
+  (case (:ssl-verify s)
+    :ca-only (option! "tls-verification-callback"
+                      (f/mysql_optionsv_ptr m opt-tls-verification-callback verify-callback) host)
+    :none (option! "ssl-verify-server-cert" (f/set-int-option! m opt-ssl-verify-server-cert 0) host)
+    nil)
+  (let [r (f/with-c-strings [(:host s) (:user s) (:password s) (:dbname s)]
+            (fn [hp up pp dp] (f/mysql_real_connect m hp up pp dp (:port s) ffi/null 0)))]
+    (when (ffi/null? r)
+      (let [msg (f/mysql_error m)
+            hint (when (str/includes? msg "could not be loaded")
+                   (str " (plugin dir: " (or (plugin-dir) "libmariadb's default")
+                        "; set PHUTTAN_PLUGIN_DIR to override)"))]
+        (error/sql-error! (str "MySQL connect to " desc " failed: " msg hint)
+                          {:errno (f/mysql_errno m) :sqlstate (f/mysql_sqlstate m) :host host})))
+    (when-not (zero? (f/with-c-strings ["utf8mb4"] (fn [cs] (f/mysql_set_character_set m cs))))
+      (mysql-failure! m host (str "MySQL connect to " desc " failed: ")))))
+
+(defn- verify-read-only!
+  "Checks the read-back of @@session.transaction_read_only. Unless it is the
+  number 1, closes h and throws."
+  [h v]
+  (when-not (and (number? v) (== 1 v))
+    (close h)
+    (error/sql-error! (str "MySQL on " (get* h :host) " did not accept a read-only session")
+                      {:host (get* h :host)}))
+  nil)
+
+(defn- verify-sql-mode!
+  "Under ANSI_QUOTES a \"...\" string is an identifier, so a backslash inside it
+  is no escape and the client check misreads where a string ends. A read-only
+  connection therefore refuses a session with that mode: closes h and throws."
+  [h mode]
+  (when (str/includes? (str/upper-case (str mode)) "ANSI_QUOTES")
+    (close h)
+    (error/sql-error! "read-only connections need a sql_mode without ANSI_QUOTES"
+                      {:host (get* h :host)}))
+  nil)
+
+(defn connect
+  "Opens a connection from a URI string or a spec map. Answers a handle."
+  [uri-or-spec]
+  (f/ensure-loaded!)
+  (let [s (spec/parse uri-or-spec)
+        desc (spec/describe s)
+        host (str (:host s) ":" (:port s))
+        m (f/mysql_init ffi/null)]
+    (when (ffi/null? m)
+      (error/sql-error! (str "MySQL connect to " desc " failed: mysql_init returned NULL")
+                        {:host host}))
+    (try
+      (connect-session! m s host desc)
+      (catch Throwable e
+        (try (f/mysql_close m) (catch Throwable _ nil))
+        (throw e)))
+    (let [h (jolt.host/tagged-table handle-tag)]
+      (put! h :mysql m)
+      (put! h :desc desc)
+      (put! h :host host)
+      (put! h :read-only false)
+      (put! h :client-check false)
+      (put! h :closed false)
+      (when (:read-only s)
+        (try
+          (run-internal! h "SET SESSION TRANSACTION READ ONLY")
+          (verify-read-only!
+           h (first (first (:rows (run-internal! h "SELECT @@session.transaction_read_only")))))
+          (verify-sql-mode!
+           h (first (first (:rows (run-internal! h "SELECT @@session.sql_mode")))))
+          (catch Throwable e
+            (close h)
+            (throw e)))
+        (put! h :read-only true)
+        (put! h :client-check true))
+      h)))
