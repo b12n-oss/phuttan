@@ -117,6 +117,7 @@
   [mysql]
   (let [p (ffi/alloc 4)]
     (try (ffi/write p :uint 0)
-         (mariadb_get_info mysql connection-server-status p)
+         (when-not (zero? (mariadb_get_info mysql connection-server-status p))
+           (throw (ex-info "mariadb_get_info(SERVER_STATUS) failed" {})))
          (ffi/read p :uint 0)
          (finally (ffi/free p)))))

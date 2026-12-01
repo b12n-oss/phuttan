@@ -21,7 +21,7 @@
     r))
 
 (defn- remove-containers! []
-  (doseq [c containers] (sh "docker" "rm" "-f" c)))
+  (doseq [c containers] (sh "docker" "rm" "-f" "-v" c)))
 
 (defn- host-port [name]
   (let [out (str/trim (:out (sh! "docker" "port" name "3306/tcp")))]

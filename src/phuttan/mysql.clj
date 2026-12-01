@@ -88,7 +88,7 @@
         (try
           (let [n (f/with-c-strings [bs]
                     (fn [from] (f/mysql_real_escape_string m out from len)))]
-            (when (= n 18446744073709551615N)
+            (when (or (neg? n) (= n 18446744073709551615N))
               (error/sql-error! "mysql_real_escape_string failed" {}))
             (String. (ffi/read-array out n) "UTF-8"))
           (finally (ffi/free out)))))))
