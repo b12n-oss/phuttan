@@ -12,12 +12,49 @@
                                   :git/sha "5104b050e331ff4fadd7488c958bf121ca5c91d9"}}
 
  :aliases {:test {:extra-paths ["test"]}
-           :ci {:extra-paths ["ci"]}}
+           :ci {:extra-paths ["ci"]}
+           ;; Code metrics report (jolt metrics): jolt-metrics' CLI. Report only.
+           :metrics {:extra-deps {io.github.jlt-commons/jolt-metrics
+                                  {:git/url "https://github.com/jlt-commons/jolt-metrics"
+                                   :git/tag "v0.8.3" :git/sha "4e78d259679405e31441f860149be48fd2705bc0"}}
+                     :main-opts ["-m" "metrics.cli"]}}
 
  ;; Run as `jolt <task>`; `jolt info` lists them. This EDN is read by Jolt's
  ;; reader: no #"regex", @deref or #(...), so use re-pattern, deref and fn.
  :tasks
- {:requires ([clojure.edn :as edn])
+ {:requires ([clojure.edn :as edn]
+             [babashka.fs :as fs]
+             [babashka.process :refer [shell]]
+             [clojure.string :as str])
+
+  :init
+  (do
+    (def jolt-bin (or (System/getenv "JOLT") (some-> (fs/which "jolt") str) "jolt"))
+    (def project-dir (str (fs/cwd)))
+    (def jolt-env {"JOLT_PWD" project-dir "JOLT_QUIET" "1"})
+    ;; The docs site is built by jlt-commons/docs-engine from its own checkout:
+    ;; $JLT_DOCS_ENGINE when set (refused if it isn't one), else
+    ;; ~/dev/jlt-commons/docs-engine, else a sibling ../docs-engine.
+    (defn- engine-checkout? [d] (fs/exists? (fs/file d "src" "site" "core.clj")))
+    (defn docs-engine-dir []
+      (if-let [d (not-empty (System/getenv "JLT_DOCS_ENGINE"))]
+        (if (engine-checkout? d)
+          d
+          (do (println (str "$JLT_DOCS_ENGINE is " d ", which isn't a docs-engine checkout."))
+              (System/exit 1)))
+        (->> [(str (System/getProperty "user.home") "/dev/jlt-commons/docs-engine") "../docs-engine"]
+             (filter engine-checkout?)
+             first)))
+    ;; `jolt run build|serve|clean <project>` in the engine; bare `jolt build`
+    ;; is jolt's own native build.
+    (defn site-task [task & args]
+      (if-let [engine (docs-engine-dir)]
+        (let [{:keys [exit]} (apply shell {:dir (str engine) :continue true}
+                                    jolt-bin "run" task project-dir (remove nil? args))]
+          (when-not (zero? exit) (System/exit exit)))
+        (do (println "The docs engine isn't checked out at $JLT_DOCS_ENGINE, ~/dev/jlt-commons/docs-engine or ../docs-engine:")
+            (println "  git clone https://github.com/jlt-commons/docs-engine ~/dev/jlt-commons/docs-engine")
+            (System/exit 1)))))
 
   info
   {:doc "List the tasks with what each one does"
@@ -30,6 +67,48 @@
   test
   {:doc "Run the unit tests (no database): jolt test [ns ...] runs only the namespaces named; jolt test --db runs the *_db_test.clj ones"
    :task (apply shell "jolt" "-A:test" "-m" "phuttan.test-runner" *command-line-args*)}
+
+  ;; Report only: findings never fail these. metrics.cli exits non-zero
+  ;; only on bad usage or a missing directory, and that exit passes through.
+  metrics
+  {:doc "jolt-metrics report over the repo (Markdown; findings never fail it). Extra args go to metrics.cli: an output file (its extension picks the format), --top N, --no-git, --exclude GLOB"
+   :task (let [{:keys [exit]} (apply shell {:extra-env jolt-env :continue true}
+                                     jolt-bin "-M:metrics" "." *command-line-args*)]
+           (System/exit exit))}
+
+  metrics:edn
+  {:doc "jolt-metrics findings as EDN (findings never fail it). Extra args as for metrics"
+   :task (let [{:keys [exit]} (apply shell {:extra-env jolt-env :continue true}
+                                     jolt-bin "-M:metrics" "." "--format" "edn" *command-line-args*)]
+           (System/exit exit))}
+
+  metrics:json
+  {:doc "jolt-metrics' lean JSON report, for tools (findings never fail it). Extra args as for metrics"
+   :task (let [{:keys [exit]} (apply shell {:extra-env jolt-env :continue true}
+                                     jolt-bin "-M:metrics" "." "--format" "json" *command-line-args*)]
+           (System/exit exit))}
+
+  metrics:html
+  {:doc "jolt-metrics as one self-contained HTML page, target/metrics.html unless a file comes first (findings never fail it). Extra args as for metrics"
+   :task (let [args *command-line-args*
+               out? (and (seq args) (not (str/starts-with? (first args) "-")))
+               args (if out? args (cons "target/metrics.html" args))
+               _    (some-> (fs/parent (first args)) fs/create-dirs)
+               {:keys [exit]} (apply shell {:extra-env jolt-env :continue true}
+                                     jolt-bin "-M:metrics" "." "--format" "html" args)]
+           (System/exit exit))}
+
+  site:build
+  {:doc "Build the docs site (docs/guide, docs/site.edn) into _site/ with jlt-commons/docs-engine"
+   :task (site-task "build")}
+
+  site:serve
+  {:doc "Build the docs site and serve it locally under /phuttan/ (site:serve [port], default 3000)"
+   :task (site-task "serve" (first *command-line-args*))}
+
+  site:clean
+  {:doc "Delete the _site/ build output"
+   :task (site-task "clean")}
 
   db:up
   {:doc "Start throwaway MySQL 8 and MariaDB 11 containers on Docker-picked ports; writes target/test-db.edn"

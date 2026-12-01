@@ -1,4 +1,6 @@
-# phuttan
+<p align="center"><img src="docs/images/logo.svg" alt="phuttan logo: a cotton rose whose five petals shade from white through pink to red around a yellow staminal column" width="128"></p>
+
+<h1 align="center">phuttan</h1>
 
 phuttan is a MySQL and MariaDB driver for [Jolt](https://github.com/jolt-lang/jolt).
 It binds libmariadb through `jolt.ffi`, so Clojure code that talks to MySQL
@@ -99,13 +101,16 @@ The user and password are percent-encoded, which matters for `@`, `/`, `?`, `&`,
 | `:read-timeout` | `read-timeout` | Seconds. Unset by default |
 | `:write-timeout` | `write-timeout` | Seconds. Unset by default |
 
-Nothing is set for the read and write timeouts unless you ask, so a server that
-stops answering blocks a query forever. Set `:read-timeout` for anything that
-talks over a network you don't control.
+Timeouts are whole seconds and must be positive, so `0` is refused. Nothing is
+set for the read and write timeouts unless you ask, so a server that stops
+answering blocks a query forever. Set `:read-timeout` for anything that talks
+over a network you don't control.
 
-Parameters Connector/J takes, like `useSSL` or `serverTimezone`, are refused. So
-is any other unknown parameter, and the error lists the accepted ones without
-echoing what you sent, since a bad key can be the tail of a password.
+In a URI, parameters Connector/J takes, like `useSSL` or `serverTimezone`, are
+refused. So is any other unknown parameter, and the error lists the accepted ones
+without echoing what you sent, since a bad key can be the tail of a password. A
+map works differently: keys phuttan doesn't use are ignored, because next.jdbc
+and clojure.jdbc maps carry keys of their own, like `:classname`.
 
 ## Types
 
@@ -265,3 +270,16 @@ the host ports, so nothing binds a fixed port. The ports are written to
 
 phuttan is released under the [Eclipse Public License 2.0](LICENSE). It loads
 libmariadb (LGPL-2.1 or later) at run time and doesn't bundle it.
+
+## The name
+
+phuttan (พุดตาน) is the Thai name for *Hibiscus mutabilis*, the Confederate
+rose or cotton rose. A flower opens white in the morning, turns pink by
+midday and is red by evening, so one shrub carries all three colours at once.
+
+<p align="center"><img src="docs/images/phuttan-blanco.jpg" alt="Botanical plate of Hibiscus mutabilis, double-flowered form: a leafy stem with a large pink-red flower and, drawn below, a white one" width="240"></p>
+
+*Hibiscus mutabilis* var. *flore pleno* from Francisco Manuel Blanco's *Flora de
+Filipinas*, Gran edición, Atlas I (1880 to 1883). Public domain, via
+[Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Hibiscus_mutabilis_Blanco1.175-original.png).
+The logo in `docs/images/logo.svg` was drawn for this project.
