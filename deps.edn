@@ -42,4 +42,7 @@
                       "jolt" "-A:test" "-m" "phuttan.test-runner" "--db" *command-line-args*)
                (finally
                  (when-not (= "1" (System/getenv "PHUTTAN_KEEP_DB"))
-                   (shell "jolt" "-A:ci" "-m" "test-db" "down"))))}}}
+                   (try (shell "jolt" "-A:ci" "-m" "test-db" "down")
+                        (catch Throwable d
+                          (binding [*out* *err*]
+                            (println "test:db: cleanup also failed:" (ex-message d))))))))}}}

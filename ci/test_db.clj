@@ -70,7 +70,10 @@
   []
   (try (up*)
        (catch Throwable e
-         (down)
+         (try (down)
+              (catch Throwable d
+                (binding [*out* *err*]
+                  (println "test-db: cleanup also failed:" (ex-message d)))))
          (throw e))))
 
 (defn -main [& args]
