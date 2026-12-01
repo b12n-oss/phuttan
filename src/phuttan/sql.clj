@@ -1,6 +1,7 @@
 (ns phuttan.sql
   "A linear SQL tokenizer. It finds where strings, identifiers and comments
-  start and end, so a `?` inside one is never taken for a placeholder.")
+  start and end, so a `?` inside one is never taken for a placeholder."
+  (:require [phuttan.error :refer [sql-error!]]))
 
 (defn- word-char? [c]
   (or (and (>= c 97) (<= c 122))
@@ -101,3 +102,66 @@
   "The text of tok in sql."
   [^String sql tok]
   (subs sql (:start tok) (:end tok)))
+
+(defn- fraction-suffix
+  "The .ffffff part for nanos, or empty when the nanos are zero."
+  [nanos]
+  (if (zero? nanos) "" (str "." (format "%06d" (quot nanos 1000)))))
+
+(defn- date-text [^java.time.LocalDate d]
+  (format "%04d-%02d-%02d" (.getYear d) (.getMonthValue d) (.getDayOfMonth d)))
+
+(defn- time-text [^java.time.LocalTime t]
+  (str (format "%02d:%02d:%02d" (.getHour t) (.getMinute t) (.getSecond t))
+       (fraction-suffix (.getNano t))))
+
+(defn- datetime-text [^java.time.LocalDateTime t]
+  (str (date-text (.toLocalDate t)) " " (time-text (.toLocalTime t))))
+
+(defn- string-literal [escape s]
+  (str "'" (escape s) "'"))
+
+(defn- hex-literal [^bytes bs]
+  (str "X'" (apply str (map #(format "%02X" (bit-and (int %) 0xff)) bs)) "'"))
+
+(defn literal
+  "The SQL literal for one parameter value. escape is (fn [s] -> escaped body)."
+  [v escape]
+  (cond
+    (nil? v) "NULL"
+    (true? v) "1"
+    (false? v) "0"
+    (string? v) (string-literal escape v)
+    (keyword? v) (string-literal escape (name v))
+    (integer? v) (str v)
+    (decimal? v) (.toPlainString ^java.math.BigDecimal v)
+    (or (instance? Double v) (instance? Float v))
+    (if (or (Double/isNaN (double v)) (Double/isInfinite (double v)))
+      (sql-error! "can't send a NaN or infinite double as a SQL parameter")
+      (str v))
+    (bytes? v) (hex-literal v)
+    (instance? java.time.LocalDate v) (str "'" (date-text v) "'")
+    (instance? java.time.LocalDateTime v) (str "'" (datetime-text v) "'")
+    (instance? java.time.LocalTime v) (str "'" (time-text v) "'")
+    (instance? java.time.Instant v)
+    (str "'" (datetime-text (java.time.LocalDateTime/ofInstant v java.time.ZoneOffset/UTC)) "'")
+    :else (sql-error! (str "can't send a value of class " (.getName (class v))
+                           " as a SQL parameter"))))
+
+(defn inline
+  "sql with each ? placeholder replaced by the literal for the matching value
+  in params. opts: :escape (required for strings) and :backslash-escapes?."
+  [^String sql params opts]
+  (let [toks (filterv #(= :placeholder (:kind %))
+                      (scan sql {:backslash-escapes? (get opts :backslash-escapes? true)}))
+        n (count toks)
+        m (count params)]
+    (when-not (= n m)
+      (sql-error! (str "expected " n " SQL parameters, got " m) {:expected n :got m}))
+    (loop [i 0 pos 0 acc []]
+      (if (= i n)
+        (apply str (conj acc (subs sql pos)))
+        (let [t (nth toks i)]
+          (recur (inc i)
+                 (:end t)
+                 (conj acc (subs sql pos (:start t)) (literal (nth params i) (:escape opts)))))))))
