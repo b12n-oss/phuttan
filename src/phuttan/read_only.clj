@@ -121,10 +121,14 @@
 
       (= "FOR" w) "EXPLAIN"
 
-      ;; a table, then at most one column
+      ;; a table (name or name.name), then at most one column
       (and (name-tok? #{:word :ident} t)
-           (<= (count ts) 2)
-           (every? #(name-tok? #{:word :ident :string} %) (rest ts)))
+           (let [dot? (and (= :other (:kind (second ts)))
+                           (= "." (sql/token-text s (second ts)))
+                           (name-tok? #{:word :ident} (nth ts 2 nil)))
+                 more (if dot? (drop 3 ts) (rest ts))]
+             (and (<= (count more) 1)
+                  (every? #(name-tok? #{:word :ident :string} %) more))))
       nil
 
       :else "EXPLAIN")))
