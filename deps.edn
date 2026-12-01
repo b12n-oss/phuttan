@@ -2,14 +2,17 @@
 
  :jolt/min-version "0.8.32"
 
- ;; jolt-lang/time is pinned to the commit jolt-lang/db uses.
+ ;; jolt-lang/time comes from the fork's develop branch (upstream main plus
+ ;; the optional-section parse and format fixes) until those are merged
+ ;; upstream. It is newer than the commit jolt-lang/db pins, and this
+ ;; top-level entry decides which one is used.
  ;; jolt-lang/db comes from the fork's develop branch (upstream main plus the
  ;; driver registry phuttan registers with) until the registry is accepted
  ;; upstream. Override with a :local/root alias when working on the registry.
  :deps {io.github.jolt-lang/db {:git/url "https://github.com/burinc/db.git"
                                 :git/sha "8f720c36d9ce3fd9eebe2f3635226ae3e446588e"}
-        io.github.jolt-lang/time {:git/url "https://github.com/jolt-lang/time.git"
-                                  :git/sha "5104b050e331ff4fadd7488c958bf121ca5c91d9"}}
+        io.github.jolt-lang/time {:git/url "https://github.com/burinc/time.git"
+                                  :git/sha "14ed1a9d6aa8d4a8439cdf7a106fb94df8b52846"}}
 
  :aliases {:test {:extra-paths ["test"]}
            :ci {:extra-paths ["ci"]}
