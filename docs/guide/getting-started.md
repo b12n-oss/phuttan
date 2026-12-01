@@ -25,7 +25,7 @@ The library loads on the first connection, not when you require the namespace, s
 
 ## Add the dependency
 
-The driver plugs into a driver registry that jolt-lang/db doesn't have yet. Until that's accepted upstream, phuttan depends on the `develop` branch of the fork [burinc/db](https://github.com/burinc/db/tree/develop), which is upstream `main` plus the registry, pinned by sha. Its `deps.edn` carries that pin, so a project that depends on phuttan gets the right jolt-lang/db without listing it:
+The driver plugs into a driver registry that jolt-lang/db doesn't have yet. Until that's accepted upstream, phuttan depends on the `develop` branch of the fork [burinc/db](https://github.com/burinc/db/tree/develop), which is upstream `main` plus the registry, pinned by sha. jolt-lang/time comes from the `develop` branch of the fork [burinc/time](https://github.com/burinc/time/tree/develop) the same way, for two `DateTimeFormatter` fixes still in review upstream. Its `deps.edn` carries both pins, so a project that depends on phuttan gets the right jolt-lang/db and jolt-lang/time without listing them:
 
 ```clojure
 {:deps {io.github.b12n-oss/phuttan
