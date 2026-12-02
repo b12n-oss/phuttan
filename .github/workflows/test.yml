@@ -13,8 +13,14 @@ name: Test
 permissions:
   contents: read
 
+# Jolt is built from jolt-lang/jolt main at JOLT_SHA, which has
+# jolt-lang/jolt#1987 (protocols extended to Object dispatch for java.time
+# values), until a release has it. Then this goes back to jlt-commons/setup-jolt
+# with that version. The built binary is cached by sha, so only the first run
+# builds Chez and Jolt.
 env:
-  JOLT_VERSION: "0.8.32"
+  JOLT_SHA: "3795754629546994478e6f46d1ab361279494e2a"
+  CHEZ_TAG: "v10.4.1"
 
 jobs:
   test:
@@ -23,9 +29,41 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - uses: jlt-commons/setup-jolt@v1
+      - name: Cache the Jolt build
+        id: cache-jolt
+        uses: actions/cache@v5
         with:
-          version: ${{ env.JOLT_VERSION }}
+          path: ~/jolt-bin
+          key: jolt-${{ runner.os }}-${{ env.JOLT_SHA }}
+
+      - name: Build Jolt at JOLT_SHA
+        if: steps.cache-jolt.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q build-essential git liblz4-dev zlib1g-dev libncurses-dev uuid-dev xxd
+          git init -q "$RUNNER_TEMP/jolt" && cd "$RUNNER_TEMP/jolt"
+          git remote add origin https://github.com/jolt-lang/jolt.git
+          git fetch -q --depth 1 origin "$JOLT_SHA" && git checkout -q FETCH_HEAD
+          git submodule update -q --init --recursive --depth 1
+          # Chez with Jolt's kernel patches, as jolt-lang/jolt's own CI builds it
+          git clone -q --depth 1 --branch "$CHEZ_TAG" --recurse-submodules https://github.com/cisco/ChezScheme.git "$RUNNER_TEMP/chez-src"
+          sh ci/apply-chez-patches.sh "$RUNNER_TEMP/chez-src"
+          (cd "$RUNNER_TEMP/chez-src" \
+            && ./configure --installprefix="$RUNNER_TEMP/chez" --threads --disable-x11 \
+            && make -j"$(nproc)" && make install)
+          printf '#!/bin/sh\nexec %s/bin/scheme "$@"\n' "$RUNNER_TEMP/chez" > "$RUNNER_TEMP/chez/bin/chez"
+          chmod +x "$RUNNER_TEMP/chez/bin/chez"
+          export PATH="$RUNNER_TEMP/chez/bin:$PATH"
+          # a shallow clone has no tags to describe, so name the commit; a
+          # version with no release number never trips :jolt/min-version
+          JOLT_VERSION="dev-g${JOLT_SHA:0:9}" make CHEZ="$RUNNER_TEMP/chez/bin/chez" jolt-release
+          test "$(target/release/jolt -e '(reduce + (range 10))')" = 45
+          mkdir -p ~/jolt-bin && cp target/release/jolt ~/jolt-bin/jolt
+
+      - name: Put Jolt on PATH
+        run: |
+          echo "$HOME/jolt-bin" >> "$GITHUB_PATH"
+          "$HOME/jolt-bin/jolt" --version
 
       - name: Install libmariadb
         run: |
