@@ -25,7 +25,7 @@ The library loads on the first connection, not when you require the namespace, s
 
 ## Add the dependency
 
-The driver plugs into the driver registry that jolt-lang/db has had since v0.5.1. phuttan's `deps.edn` pins jolt-lang/db v0.5.1 and jolt-lang/time v0.0.20, so a project that depends on phuttan gets the right jolt-lang/db and jolt-lang/time without listing them:
+The driver plugs into the driver registry that jolt-lang/db has had since v0.5.1. phuttan's `deps.edn` pins jolt-lang/db v0.5.2 and jolt-lang/time v0.0.20, so a project that depends on phuttan gets the right jolt-lang/db and jolt-lang/time without listing them. (v0.1.1 pins jolt-lang/db v0.5.1, which has no error codes on `SQLException`.)
 
 ```clojure
 {:deps {io.github.b12n-oss/phuttan

@@ -83,7 +83,7 @@ When a read times out the query fails with `MySQL error 2013 (HY000) ... Lost co
 
 ## What errors say
 
-Connect errors name the user, host, port and database, never the password or the URI. Through JDBC an error is a `java.sql.SQLException` with the message only, with no `errorCode` or `SQLState`. Server errors put the number and SQLSTATE in the message:
+Connect errors name the user, host, port and database, never the password or the URI. Through JDBC an error is a `java.sql.SQLException`. When the server or libmariadb raised it, `getErrorCode` answers MySQL's error number and `getSQLState` its SQLSTATE, so a duplicate key is 1062 and `"23000"`, as with Connector/J. A batch failure is a `BatchUpdateException` with the same two values. Errors phuttan raises itself, such as a read-only refusal or a bad connection option, have no code, so those answer 0 and nil. Server errors also put the number and SQLSTATE in the message:
 
 ```
 MySQL error 1146 (42S02) on 127.0.0.1:3306: Table 'app.nope' doesn't exist

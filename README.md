@@ -40,8 +40,9 @@ Add phuttan to your `deps.edn`:
 ```
 
 The driver plugs into the driver registry in jolt-lang/db v0.5.1, and phuttan's
-`deps.edn` pins that release and jolt-lang/time v0.0.20 by tag and sha, so you
-don't need to list either one. To work on the registry itself, point the
+`deps.edn` pins jolt-lang/db v0.5.2 and jolt-lang/time v0.0.20 by tag and sha,
+so you don't need to list either one. (v0.1.1 pins jolt-lang/db v0.5.1, which
+has no error codes on `SQLException`.) To work on the registry itself, point the
 dependency at a local checkout with a `:local/root` override.
 
 ## Usage
@@ -279,8 +280,6 @@ the host ports, so nothing binds a fixed port. The ports are written to
 What's planned next is in [ROADMAP.md](ROADMAP.md).
 
 - No server-side prepared statements. Parameters are escaped and inlined.
-- Through JDBC, errors are a `SQLException` with the message only, with no
-  `errorCode` or `SQLState`.
 - The clojure.jdbc conformance suite in jolt-lang/db is SQLite-only upstream, so
   it hasn't been run against MySQL.
 

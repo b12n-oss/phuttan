@@ -260,6 +260,28 @@
         (is (= 1 (:r (first (nj/execute! c ["select @@transaction_read_only as r"]))))
             "the session stays read-only")))))
 
+(deftest errors-carry-the-code-and-sqlstate
+  (doseq [s fx/servers]
+    (testing (name s)
+      (let [ds (reset-table! s)
+            codes (fn [f] (try (f) nil
+                               (catch java.sql.SQLException e
+                                 [(class e) (.getErrorCode e) (.getSQLState e)])))]
+        (nj/execute! ds ["insert into pt_j (id, name) values (1, 'a')"])
+        (is (= [java.sql.SQLException 1062 "23000"]
+               (codes #(nj/execute! ds ["insert into pt_j (id, name) values (1, 'b')"])))
+            "a duplicate key")
+        (is (= [java.sql.SQLException 1146 "42S02"]
+               (codes #(nj/execute! ds ["select * from pt_no_such_table"])))
+            "a missing table")
+        (is (= [java.sql.BatchUpdateException 1062 "23000"]
+               (codes #(nj/execute-batch! ds "insert into pt_j (id, name) values (?, ?)" [[2 "c"] [1 "d"]] {})))
+            "a batch")
+        (is (= [java.sql.SQLException 1045 "28000"]
+               (codes #(nj/execute! (str "mysql://root:wrong-pw@127.0.0.1:" (get-in (fx/config) [s :port]) "/phuttan")
+                                    ["select 1"])))
+            "a refused login")))))
+
 (deftest error-hides-password
   (doseq [s fx/servers]
     (testing (name s)
