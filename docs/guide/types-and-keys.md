@@ -74,7 +74,7 @@ A multi-row INSERT gives the first id only, and `insert-multi!` returns one key 
 | Prepared statements | server-side, optionally | none. Parameters are escaped and inlined |
 | Connection parameters | `useSSL`, `serverTimezone` and many more | a short fixed list, and unknown URI parameters are refused |
 | UPDATE count | rows matched | rows matched (libmariadb's `CLIENT_FOUND_ROWS`) |
-| Errors through JDBC | `errorCode` and `SQLState` | `SQLException` with the message only |
+| Errors through JDBC | `errorCode` and `SQLState` | the same for server and connect errors; nil and 0 for phuttan's own refusals |
 | Transaction isolation | sent to the server | sent to the server; a level set after a statement in a transaction starts with the next one |
 
 ## Transaction isolation
@@ -86,5 +86,4 @@ MySQL fixes a transaction's level when it begins, but the shim sends BEGIN befor
 ## Known gaps
 
 - No server-side prepared statements. Parameters are escaped and inlined.
-- Through JDBC, errors are a `SQLException` with the message only, with no `errorCode` or `SQLState`.
 - The clojure.jdbc conformance suite in jolt-lang/db is SQLite-only upstream, so it hasn't been run against MySQL.

@@ -279,8 +279,6 @@ the host ports, so nothing binds a fixed port. The ports are written to
 What's planned next is in [ROADMAP.md](ROADMAP.md).
 
 - No server-side prepared statements. Parameters are escaped and inlined.
-- Through JDBC, errors are a `SQLException` with the message only, with no
-  `errorCode` or `SQLState`.
 - The clojure.jdbc conformance suite in jolt-lang/db is SQLite-only upstream, so
   it hasn't been run against MySQL.
 

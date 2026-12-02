@@ -5,11 +5,7 @@ moves to the CHANGELOG.
 
 ## Next
 
-- **Error codes on `SQLException`.** A failed statement gives a message only,
-  so code that checks for a duplicate key has to read the text. libmariadb
-  already reports the error number (1062) and SQLState (`23000`).
-  `getErrorCode` and `getSQLState` need a small addition to jolt-lang/db's
-  `java.sql` layer first, then phuttan supplies the values.
+- Nothing is queued. The items under Later are next.
 
 ## Later
 

@@ -71,7 +71,7 @@ Read-only mode relies on two layers so that neither is a single point of failure
 
 ## Error handling
 
-Every thrown error goes through `phuttan.error/sql-error!`, which marks it `:jdbc/sql-error` so the shim turns it into a `java.sql.SQLException`. Messages name the host, user and database but never the password, a URI or the SQL. That's why the unknown-parameter error lists the accepted keys and doesn't echo yours.
+Every thrown error goes through `phuttan.error/sql-error!`, which marks it `:jdbc/sql-error` so the shim turns it into a `java.sql.SQLException`. A libmariadb error also carries `:jdbc/error-code` and `:jdbc/sql-state`, which the shim hands to `getErrorCode` and `getSQLState`. Messages name the host, user and database but never the password, a URI or the SQL. That's why the unknown-parameter error lists the accepted keys and doesn't echo yours.
 
 ## TLS callback
 
