@@ -9,20 +9,7 @@
   would be dropped."
   (:require [db.jdbc]
             [db.jdbc-shim :as shim]
-            [jdbc.proto]
             [phuttan.mysql :as mysql]))
-
-;; clojure.jdbc's fetch reads every value through ISQLResultSetReadColumn,
-;; which it extends to Object only, and jolt doesn't dispatch an Object
-;; extension for java.time values (burinc/jolt#71). These are the java.time
-;; types phuttan returns, passed through as they are.
-(extend-protocol jdbc.proto/ISQLResultSetReadColumn
-  java.time.LocalDate
-  (from-sql-type [this _conn _metadata _i] this)
-  java.time.LocalDateTime
-  (from-sql-type [this _conn _metadata _i] this)
-  java.time.LocalTime
-  (from-sql-type [this _conn _metadata _i] this))
 
 (shim/register-driver!
  :mysql
