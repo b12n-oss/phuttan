@@ -2,11 +2,12 @@
 
  :jolt/min-version "0.8.32"
 
- ;; jolt-lang/db v0.5.1 has the driver registry and the isolation hooks
- ;; phuttan registers with. jolt-lang/time v0.0.20 is the release it pins.
- :deps {io.github.jolt-lang/db {:git/url "https://github.com/jolt-lang/db.git"
-                                :git/tag "v0.5.1"
-                                :git/sha "ba227db51fdf6f7a6ee2d4455e5c3f581420ca53"}
+ ;; jolt-lang/db comes from the fork's sql-error-codes branch: v0.5.1 plus
+ ;; jolt-lang/db#44, which puts a driver's SQLState and error code on
+ ;; SQLException. It goes back to a jolt-lang/db release once one has #44.
+ ;; jolt-lang/time v0.0.20 is the release it pins.
+ :deps {io.github.jolt-lang/db {:git/url "https://github.com/burinc/db.git"
+                                :git/sha "409a99423bee85a362dfa7078ebbfc967b95e1f1"}
         io.github.jolt-lang/time {:git/url "https://github.com/jolt-lang/time.git"
                                   :git/tag "v0.0.20"
                                   :git/sha "e8940a9dd19391fedc85149f74f91d6850940ada"}}

@@ -40,8 +40,10 @@ Add phuttan to your `deps.edn`:
 ```
 
 The driver plugs into the driver registry in jolt-lang/db v0.5.1, and phuttan's
-`deps.edn` pins that release and jolt-lang/time v0.0.20 by tag and sha, so you
-don't need to list either one. To work on the registry itself, point the
+`deps.edn` pins jolt-lang/db and jolt-lang/time v0.0.20, so you don't need to
+list either one. v0.1.1 pins jolt-lang/db v0.5.1. `main` pins a fork commit of
+v0.5.1 plus [jolt-lang/db#44](https://github.com/jolt-lang/db/pull/44), for the
+error codes, until a jolt-lang/db release has it. To work on the registry itself, point the
 dependency at a local checkout with a `:local/root` override.
 
 ## Usage

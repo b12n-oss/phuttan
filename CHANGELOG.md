@@ -5,7 +5,9 @@
 - `SQLException` and `BatchUpdateException` answer MySQL's error number from
   `getErrorCode` and the SQLSTATE from `getSQLState`, so a duplicate key is 1062
   and `"23000"`, as with Connector/J. They used to answer 0 and nil, and code had
-  to read the message. This needs jolt-lang/db PENDING-RELEASE.
+  to read the message. jolt-lang/db is pinned to burinc/db 409a994 (v0.5.1
+  plus jolt-lang/db#44, which does the shim's part) until a jolt-lang/db
+  release has it.
 - The four type and mode defaults from 0.1.0 are settled and stay as they are
   for 1.0: TINYINT(1) reads as a boolean, DATETIME and TIMESTAMP read as
   `LocalDateTime`, a zero date comes back as a string, and a read-only
