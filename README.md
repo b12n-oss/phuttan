@@ -279,6 +279,10 @@ the host ports, so nothing binds a fixed port. The ports are written to
 
 What's planned next is in [ROADMAP.md](ROADMAP.md).
 
+- clojure.jdbc's `fetch` on DATE, DATETIME and TIME needs a Jolt built from
+  jolt-lang/jolt main at `379575462` or later until a release has
+  [jolt-lang/jolt#1987](https://github.com/jolt-lang/jolt/pull/1987). On 0.8.32
+  it throws on those columns. next.jdbc works on 0.8.32.
 - No server-side prepared statements. Parameters are escaped and inlined.
 - The clojure.jdbc conformance suite in jolt-lang/db is SQLite-only upstream, so
   it hasn't been run against MySQL.

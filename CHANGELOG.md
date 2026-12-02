@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- phuttan no longer extends clojure.jdbc's `ISQLResultSetReadColumn` to
+  `LocalDate`, `LocalDateTime` and `LocalTime`, because Jolt now dispatches
+  clojure.jdbc's own `Object` extension for java.time values
+  ([jolt-lang/jolt#1987](https://github.com/jolt-lang/jolt/pull/1987)). That
+  isn't in a Jolt release yet, so clojure.jdbc's `fetch` on DATE, DATETIME and
+  TIME needs Jolt built from main at `379575462` or later, and CI builds that
+  commit. On 0.8.32 `fetch` throws on those columns. `:jolt/min-version` moves
+  to the first release with the fix.
 - `SQLException` and `BatchUpdateException` answer MySQL's error number from
   `getErrorCode` and the SQLSTATE from `getSQLState`, so a duplicate key is 1062
   and `"23000"`, as with Connector/J. They used to answer 0 and nil, and code had
