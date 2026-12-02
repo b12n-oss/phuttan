@@ -5,17 +5,14 @@ moves to the CHANGELOG.
 
 ## Next
 
-- Nothing is queued. The items under Later are next.
+- Move CI back to a Jolt release and raise `:jolt/min-version` once one has
+  [jolt-lang/jolt#1987](https://github.com/jolt-lang/jolt/pull/1987).
 
 ## Later
 
 - **clojure.jdbc's conformance suite on MySQL.** jolt-lang/db runs it against
   SQLite only. Running it against MySQL and MariaDB needs its SQL made
   portable, which is a contribution to jolt-lang/db.
-- **Drop the clojure.jdbc java.time workaround** once a Jolt release dispatches
-  protocols extended to `Object` on `java.time` values
-  ([jolt-lang/jolt#1986](https://github.com/jolt-lang/jolt/issues/1986)), and
-  raise `:jolt/min-version` to that release.
 
 ## Not planned
 

@@ -154,7 +154,8 @@
 
 (deftest clojure-jdbc-fetch-reads-every-type
   ;; jdbc.core/fetch passes each value through ISQLResultSetReadColumn, which
-  ;; clojure.jdbc extends to Object only (burinc/jolt#71)
+  ;; clojure.jdbc extends to Object only. jolt dispatches that extension for
+  ;; java.time values as of jolt-lang/jolt#1987
   (doseq [s fx/servers]
     (testing (name s)
       (with-open [c (jc/connection (str "jdbc:" (uri s)))]

@@ -40,7 +40,7 @@ To work against a phuttan checkout, such as while you change phuttan itself, poi
 {:deps {io.github.b12n-oss/phuttan {:local/root "/path/to/phuttan"}}}
 ```
 
-phuttan needs Jolt 0.8.32 or later (`:jolt/min-version` in its `deps.edn`).
+phuttan needs Jolt 0.8.32 or later (`:jolt/min-version` in its `deps.edn`). clojure.jdbc's `fetch` on DATE, DATETIME and TIME columns needs a Jolt with [jolt-lang/jolt#1987](https://github.com/jolt-lang/jolt/pull/1987), which isn't released yet: build Jolt from jolt-lang/jolt main at `379575462` or later. On 0.8.32 those columns make `fetch` throw. next.jdbc doesn't need it.
 
 ## Your first query
 

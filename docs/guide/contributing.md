@@ -4,7 +4,7 @@ This page covers how to build and test phuttan, and the habits that keep a chang
 
 ## Setup
 
-You need Jolt 0.8.32 or later, libmariadb (see [Getting started](getting-started.md)), and docker for the database tests. Clone the repo and run `jolt tasks` to see every command. `jolt info` prints the same list in a shorter form.
+You need a Jolt built from jolt-lang/jolt main at `379575462` or later, which CI builds too (`JOLT_SHA` in `.github/workflows/test.yml`), libmariadb (see [Getting started](getting-started.md)), and docker for the database tests. Clone the repo and run `jolt tasks` to see every command. `jolt info` prints the same list in a shorter form.
 
 ## Unit tests
 
