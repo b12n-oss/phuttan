@@ -27,16 +27,24 @@
     (error/sql-error! "The MySQL connection is closed" {:host (get* h :host)}))
   (get* h :mysql))
 
+(defn- error-data
+  "The ex-data for the error m is holding. :jdbc/error-code and :jdbc/sql-state
+  are what jolt-lang/db's shim hands to SQLException's getErrorCode and
+  getSQLState."
+  [m host]
+  (let [errno (f/mysql_errno m) state (f/mysql_sqlstate m)]
+    {:errno errno :sqlstate state :host host
+     :jdbc/error-code errno :jdbc/sql-state state}))
+
 (defn- mysql-failure!
   "Throws the error m is holding: errno, SQLSTATE and message, naming host."
   [m host prefix]
-  (error/sql-error! (str prefix (f/mysql_error m))
-                    {:errno (f/mysql_errno m) :sqlstate (f/mysql_sqlstate m) :host host}))
+  (error/sql-error! (str prefix (f/mysql_error m)) (error-data m host)))
 
 (defn- server-error! [m host]
   (error/sql-error! (str "MySQL error " (f/mysql_errno m) " (" (f/mysql_sqlstate m) ") on " host
                          ": " (f/mysql_error m))
-                    {:errno (f/mysql_errno m) :sqlstate (f/mysql_sqlstate m) :host host}))
+                    (error-data m host)))
 
 (defn- read-cells [res fields]
   (let [n (count fields)
@@ -308,7 +316,7 @@
                    (str " (plugin dir: " (or (plugin-dir) "libmariadb's default")
                         "; set PHUTTAN_PLUGIN_DIR to override)"))]
         (error/sql-error! (str "MySQL connect to " desc " failed: " msg hint)
-                          {:errno (f/mysql_errno m) :sqlstate (f/mysql_sqlstate m) :host host})))
+                          (error-data m host))))
     (when-not (zero? (f/with-c-strings ["utf8mb4"] (fn [cs] (f/mysql_set_character_set m cs))))
       (mysql-failure! m host (str "MySQL connect to " desc " failed: ")))))
 
