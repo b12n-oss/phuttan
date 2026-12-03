@@ -27,6 +27,9 @@
   (is (= "2026-00-01" (d 10 "2026-00-01")))
   (is (= (java.time.LocalDateTime/parse "2026-12-01T13:00:00.123456") (d 7 "2026-12-01 13:00:00.123456")))
   (is (= (java.time.LocalDateTime/parse "2026-12-01T13:00:00") (d 12 "2026-12-01 13:00:00")))
+  ;; DATETIME(3): the server sends exactly three digits, zeros kept
+  (is (= (java.time.LocalDateTime/parse "2026-12-01T13:00:00.123") (d 12 "2026-12-01 13:00:00.123")))
+  (is (= (java.time.LocalDateTime/of 2026 12 1 13 0 0 120000000) (d 12 "2026-12-01 13:00:00.120")))
   (is (= "0000-00-00 00:00:00" (d 12 "0000-00-00 00:00:00")))
   (is (= (java.time.LocalTime/parse "13:00:01") (d 11 "13:00:01")))
   (is (= "-838:59:59" (d 11 "-838:59:59")))
